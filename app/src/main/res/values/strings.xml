@@ -1,0 +1,168 @@
+<resources>
+    <string name="app_name">Apx</string>
+    <string name="manager_title">Apx · Contenedor</string>
+    <string name="container_name">Apx</string>
+    <string name="admin_description">Apx administra el contenedor donde se instalan las apps aisladas.</string>
+
+    <string name="setup_title">Crea tu contenedor</string>
+    <string name="setup_body">Apx crea un espacio aislado del sistema. Las apps que instales ahí tienen sus propios datos, archivos y cuentas, y no pueden ver tus apps ni tu información personal.</string>
+    <string name="setup_button">Crear contenedor</string>
+    <string name="setup_not_allowed">Este dispositivo no permite crear el contenedor. Puede que ya exista otro perfil de trabajo (solo se permite uno).</string>
+    <string name="setup_cancelled">No se creó el contenedor.</string>
+    <string name="setup_waiting">Preparando el contenedor…</string>
+
+    <string name="paused_body">El contenedor está en pausa. Sus apps no se pueden abrir ni reciben notificaciones.</string>
+    <string name="paused_button">Reanudar contenedor</string>
+
+    <string name="tab_isolated">Aisladas</string>
+    <string name="tab_install">Instalar</string>
+    <string name="empty_isolated">Aún no hay apps en el contenedor. Ve a «Instalar» para añadir una.</string>
+    <string name="empty_install">No hay más apps para aislar.</string>
+    <string name="empty_manager">El contenedor está vacío.</string>
+    <string name="loading">Cargando…</string>
+
+    <string name="install_confirm_title">¿Aislar %1$s?</string>
+    <string name="install_confirm_body">Se instalará una copia independiente dentro del contenedor, sin datos compartidos con la original. Después puedes desinstalar la original si quieres.</string>
+    <string name="install_button">Aislar</string>
+    <string name="installed_ok">%1$s se instaló en el contenedor</string>
+    <string name="installed_fail">No se pudo instalar %1$s en el contenedor</string>
+    <string name="container_unreachable">No se pudo contactar con el contenedor</string>
+
+    <string name="menu_manage">Gestionar contenedor</string>
+    <string name="menu_pause">Pausar contenedor</string>
+    <string name="menu_delete_container">Eliminar contenedor</string>
+    <string name="menu_refresh">Actualizar</string>
+
+    <string name="manager_header">Estás dentro del contenedor aislado. Lo que instales aquí queda separado de tu perfil personal.</string>
+    <string name="play_store_button">Play Store</string>
+    <string name="install_apk_button">Instalar APK</string>
+    <string name="play_store_missing">Play Store no está disponible en este dispositivo</string>
+    <string name="apk_installing">Instalando en el contenedor…</string>
+    <string name="apk_installed">App instalada en el contenedor</string>
+    <string name="apk_failed">No se pudo instalar: %1$s</string>
+    <string name="apk_unreadable">No se pudo leer el archivo</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_freeze">Congelar</string>
+    <string name="action_unfreeze">Descongelar</string>
+    <string name="action_uninstall">Desinstalar</string>
+    <string name="frozen">Congelada</string>
+    <string name="cannot_open">Esta app no se puede abrir</string>
+    <string name="delete_container_title">¿Eliminar el contenedor?</string>
+    <string name="delete_container_body">Se borrarán todas las apps aisladas y sus datos. Esta acción no se puede deshacer.</string>
+    <string name="delete">Eliminar</string>
+    <string name="cancel">Cancelar</string>
+
+    <!-- Interfaz renovada -->
+    <string name="home_title">Apx</string>
+    <string name="home_subtitle">Tus apps, cada una en su burbuja</string>
+    <string name="setup_hero_title">Apps aisladas,\ncomo contenedores</string>
+    <string name="setup_hero_body">Crea un espacio separado del sistema para instalar apps que no pueden tocar nada tuyo.</string>
+    <string name="feature_isolation_title">Aislamiento real</string>
+    <string name="feature_isolation_body">Cada app tiene sus propios datos, archivos y cuentas.</string>
+    <string name="feature_privacy_title">Privacidad</string>
+    <string name="feature_privacy_body">No pueden ver tus fotos, contactos ni el resto de tus apps.</string>
+    <string name="feature_control_title">Control total</string>
+    <string name="feature_control_body">Pausa el contenedor y todas sus apps se detienen al instante.</string>
+    <string name="setup_note">Android lo crea como un perfil de trabajo. Solo puede haber uno por dispositivo.</string>
+    <string name="status_active">Contenedor activo</string>
+    <string name="status_paused">Contenedor en pausa</string>
+    <plurals name="status_count">
+        <item quantity="one">%d app aislada</item>
+        <item quantity="other">%d apps aisladas</item>
+    </plurals>
+    <string name="status_paused_body">Sus apps están detenidas</string>
+    <string name="button_manage">Gestionar</string>
+    <string name="button_pause">Pausar</string>
+    <string name="button_resume">Reanudar</string>
+    <string name="search_hint">Buscar apps</string>
+    <string name="tab_isolated_count">Aisladas · %d</string>
+    <string name="tab_install_count">Instalar · %d</string>
+    <string name="empty_isolated_title">Tu contenedor está vacío</string>
+    <string name="empty_install_title">Todo aislado</string>
+    <string name="empty_search">Nada coincide con tu búsqueda</string>
+    <string name="paused_title">Contenedor en pausa</string>
+    <string name="manager_heading">Contenedor</string>
+    <string name="manager_subtitle">Estás dentro del espacio aislado</string>
+    <string name="card_store_title">Play Store</string>
+    <string name="card_store_body">Descarga apps directo aquí</string>
+    <string name="card_apk_title">Instalar APK</string>
+    <string name="card_apk_body">Desde un archivo</string>
+    <string name="section_container_apps">APPS EN EL CONTENEDOR · %d</string>
+    <string name="status_running">Activa</string>
+    <string name="more_options">Más opciones</string>
+
+    <string name="clone_preparing">Preparando %1$s para el contenedor…</string>
+    <string name="go_to_manager">No se pudo contactar con el contenedor. Abre «Gestionar» e instala %1$s desde Play Store o con un APK.</string>
+
+    <!-- Modo rápido (adb local integrado) -->
+    <string name="fast_ready">⚡ Modo rápido activo</string>
+    <string name="fast_off">Modo rápido desactivado · toca para activarlo</string>
+    <string name="fast_checking">Comprobando modo rápido…</string>
+    <string name="fast_title">Modo rápido</string>
+    <string name="fast_body_xiaomi">El instalador de este teléfono bloquea instalar apps dentro del contenedor. En modo rápido, Apx las instala directamente, en un segundo y sin ese bloqueo.</string>
+    <string name="fast_body">En modo rápido, Apx instala las apps en el contenedor al instante, sin pantallas de confirmación.</string>
+    <string name="fast_steps">Se activa una sola vez, sin root y sin otras apps:\n\n1. Conéctate a una red wifi.\n2. Pulsa «Emparejar»: se abrirán las Opciones de desarrollador.\n3. Activa «Depuración inalámbrica» y entra en ella.\n4. Toca «Vincular dispositivo con un código de vinculación».\n5. Escribe el código de 6 dígitos en la notificación de Apx.\n\nTodo ocurre dentro de tu teléfono; nada sale a internet.</string>
+    <string name="fast_reconnect">Apx ya está emparejado, pero la «Depuración inalámbrica» está apagada (se apaga al reiniciar o al cambiar de wifi). Actívala y vuelve a intentarlo.</string>
+    <string name="fast_pair">Emparejar</string>
+    <string name="fast_repair">Volver a emparejar</string>
+    <string name="fast_open_settings">Abrir ajustes</string>
+    <string name="fast_mode_unavailable">El modo rápido no está conectado</string>
+    <string name="notifications_needed">Apx necesita mostrar una notificación para que escribas el código</string>
+    <string name="continue_anyway">Continuar sin él</string>
+    <string name="pairing_channel">Emparejamiento</string>
+    <string name="pairing_title">Emparejar Apx</string>
+    <string name="pairing_searching">Activa «Depuración inalámbrica», entra en ella y toca «Vincular dispositivo con un código de vinculación».</string>
+    <string name="pairing_found">Listo. Pulsa «Escribir código» e introduce el código de 6 dígitos que ves en pantalla.</string>
+    <string name="pairing_not_found">Aún no veo la ventana de emparejamiento. Toca «Vincular dispositivo con un código de vinculación» y vuelve a intentarlo.</string>
+    <string name="pairing_enter_code">Escribir código</string>
+    <string name="pairing_code_hint">Código de 6 dígitos</string>
+    <string name="pairing_in_progress">Emparejando…</string>
+    <string name="pairing_failed">Código incorrecto o caducado. Inténtalo de nuevo con el código que se ve ahora.</string>
+    <string name="pairing_done">✓ Apx emparejado. El modo rápido ya está activo.</string>
+    <string name="pairing_timeout">El emparejamiento se canceló por tiempo. Vuelve a intentarlo desde Apx.</string>
+    <string name="isolating">Aislando %1$s…</string>
+    <string name="installing_apk">Instalando en el contenedor…</string>
+    <string name="install_apk_fab">Instalar APK</string>
+    <string name="remove_title">¿Quitar %1$s del contenedor?</string>
+    <string name="remove_body">Se borrará la copia aislada y sus datos. La app de tu perfil personal no se toca.</string>
+    <string name="remove_button">Quitar</string>
+    <string name="removed_ok">%1$s se quitó del contenedor</string>
+    <string name="removed_fail">No se pudo quitar %1$s</string>
+
+    <!-- Privacidad -->
+    <string name="privacy_title">Privacidad</string>
+    <string name="privacy_subtitle">Reglas que las apps aisladas no pueden saltarse</string>
+    <string name="privacy_card_title">Privacidad</string>
+    <string name="privacy_card_body">Bloqueo, permisos y lo que se comparte con tu perfil</string>
+    <string name="lock_title">Bloqueo del contenedor</string>
+    <string name="lock_on">Tiene su propio PIN o huella</string>
+    <string name="lock_off">Usa el mismo bloqueo que el teléfono</string>
+    <string name="lock_setup">Configurar</string>
+    <string name="lock_now">Bloquear ya</string>
+    <string name="privacy_section_sharing">CON TU PERFIL PERSONAL</string>
+    <string name="privacy_section_apps">PERMISOS POR APP</string>
+    <string name="privacy_apps_hint">En «Gestionar», toca una app y elige «Permisos» para bloquearle la cámara, el micrófono, la ubicación, tus archivos y más.</string>
+    <string name="rule_contacts">Ocultar contactos del contenedor</string>
+    <string name="rule_contacts_body">Tu perfil personal no verá los contactos del contenedor, ni en búsquedas ni en llamadas entrantes.</string>
+    <string name="rule_clipboard">Bloquear copiar y pegar</string>
+    <string name="rule_clipboard_body">Lo que copies en una app aislada no se podrá pegar en tu perfil personal.</string>
+    <string name="rule_sharing">Bloquear compartir hacia el contenedor</string>
+    <string name="rule_sharing_body">Tus apps personales no podrán enviar archivos ni enlaces al contenedor. «Aislar» seguirá funcionando en modo rápido.</string>
+    <string name="rule_screenshots">Bloquear capturas de pantalla</string>
+    <string name="rule_screenshots_body">No se podrán hacer capturas ni grabar la pantalla de las apps aisladas.</string>
+    <string name="action_permissions">Permisos</string>
+    <string name="permissions_title">Bloquear a %1$s</string>
+    <string name="permissions_none">Esta app no pide permisos sensibles.</string>
+    <string name="permissions_note">Los permisos bloqueados quedan denegados y la app no puede volver a pedirlos.</string>
+    <string name="perm_camera">Cámara</string>
+    <string name="perm_mic">Micrófono</string>
+    <string name="perm_location">Ubicación</string>
+    <string name="perm_contacts">Contactos y cuentas</string>
+    <string name="perm_files">Fotos, vídeos y archivos</string>
+    <string name="perm_phone">Teléfono y registro de llamadas</string>
+    <string name="perm_sms">SMS</string>
+    <string name="perm_calendar">Calendario</string>
+    <string name="perm_nearby">Dispositivos cercanos</string>
+    <string name="perm_sensors">Sensores y actividad física</string>
+    <string name="save">Guardar</string>
+</resources>

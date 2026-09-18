@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cubo = contenedor. Mismo dibujo que art/apx-icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,29 L76,41.5 L54,54 L32,41.5 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.5" />
+    <path
+        android:fillColor="#B8FFFFFF"
+        android:pathData="M32,41.5 L54,54 L54,79 L32,66.5 Z"
+        android:strokeColor="#B8FFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.5" />
+    <path
+        android:fillColor="#6BFFFFFF"
+        android:pathData="M76,41.5 L76,66.5 L54,79 L54,54 Z"
+        android:strokeColor="#6BFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.5" />
+    <path
+        android:fillColor="#FF0B6B61"
+        android:pathData="M54,35.5 L64.5,41.5 L54,47.5 L43.5,41.5 Z" />
+</vector>

@@ -1,0 +1,136 @@
+package com.example.apx
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.CrossProfileApps
+import android.content.pm.PackageManager
+import android.os.UserHandle
+import android.os.UserManager
+import android.util.Log
+
+/**
+ * El "contenedor" de Apx es un perfil de trabajo de Android (managed profile) del que Apx
+ * es el propietario. Las apps instaladas dentro tienen datos, almacenamiento y cuentas
+ * separados del perfil personal.
+ *
+ * Apx se ejecuta en los dos lados:
+ *  - Perfil personal: [MainActivity] muestra las apps y envía órdenes al contenedor.
+ *  - Contenedor: [ManagerActivity] y [CommandActivity] aplican las órdenes como propietario del perfil.
+ */
+object Container {
+    const val ACTION_INSTALL = "com.example.apx.action.INSTALL"
+    private const val TAG = "ApxContainer"
+    const val SCHEME = "apx"
+    const val EXTRA_PACKAGE = "com.example.apx.extra.PACKAGE"
+    const val EXTRA_LABEL = "com.example.apx.extra.LABEL"
+    const val EXTRA_APKS = "com.example.apx.extra.APKS"
+
+    /** Orden para instalar [app] en el contenedor: lleva las rutas de sus APK. */
+    fun installIntent(app: ApplicationInfo, label: CharSequence): Intent =
+        Intent(ACTION_INSTALL, android.net.Uri.fromParts(SCHEME, app.packageName, null))
+            .addCategory(Intent.CATEGORY_DEFAULT)
+            .putInstallExtras(app, label)
+
+    private fun Intent.putInstallExtras(app: ApplicationInfo, label: CharSequence): Intent =
+        putExtra(EXTRA_PACKAGE, app.packageName)
+            .putExtra(EXTRA_LABEL, label.toString())
+            .putExtra(EXTRA_APKS, arrayOf(app.sourceDir) + app.splitSourceDirs.orEmpty())
+
+    const val MIME_INSTALL = "application/vnd.apx.install"
+
+    /**
+     * Orden de instalación por el canal «compartir». Muchos fabricantes (p. ej. Xiaomi)
+     * ignoran los filtros entre perfiles que añade la app, pero Android siempre deja pasar
+     * ACTION_SEND del perfil personal al de trabajo. Se dirige directamente al reenviador
+     * del sistema para que no aparezca el selector de apps del perfil personal.
+     */
+    fun sendInstallIntent(context: Context, app: ApplicationInfo, label: CharSequence): Intent? {
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType(MIME_INSTALL)
+            .putExtra(Intent.EXTRA_TEXT, app.packageName)
+            .putInstallExtras(app, label)
+        val forwarder = context.packageManager
+            .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .firstOrNull { it.isCrossProfileIntentForwarderActivity }
+            ?: return null
+        return intent.setClassName(forwarder.activityInfo.packageName, forwarder.activityInfo.name)
+    }
+
+    fun admin(context: Context) = ComponentName(context, ApxAdminReceiver::class.java)
+
+    fun dpm(context: Context): DevicePolicyManager =
+        context.getSystemService(DevicePolicyManager::class.java)
+
+    /** true si este proceso se está ejecutando dentro del contenedor. */
+    fun isInside(context: Context) = dpm(context).isProfileOwnerApp(context.packageName)
+
+    /** Usuario del contenedor visto desde el perfil personal, o null si no existe. */
+    fun user(context: Context): UserHandle? =
+        context.getSystemService(CrossProfileApps::class.java).targetUserProfiles.firstOrNull()
+
+    fun provisioningIntent(context: Context) =
+        Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
+            .putExtra(DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME, admin(context))
+
+    fun canCreate(context: Context) =
+        dpm(context).isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
+
+    /** Configura el perfil recién creado. Se ejecuta dentro del contenedor y es idempotente. */
+    fun setup(context: Context) {
+        val dpm = dpm(context)
+        val admin = admin(context)
+        if (!dpm.isProfileOwnerApp(context.packageName)) return
+        Log.i(TAG, "setup in ${android.os.Process.myUserHandle()}")
+
+        // Dentro del contenedor solo se ve el gestor, y se aceptan órdenes del perfil personal.
+        setComponentEnabled(context, MainActivity::class.java, false)
+        setComponentEnabled(context, ManagerActivity::class.java, true)
+        setComponentEnabled(context, CommandActivity::class.java, true)
+        runCatching {
+            dpm.addCrossProfileIntentFilter(
+                admin,
+                IntentFilter(ACTION_INSTALL).apply {
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    addDataScheme(SCHEME)
+                },
+                DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED,
+            )
+        }.onSuccess { Log.i(TAG, "cross-profile filter added") }
+            .onFailure { Log.e(TAG, "cross-profile filter failed", it) }
+
+        // Android crea el perfil prohibiendo instalar APKs; Apx los necesita para aislar apps.
+        for (restriction in listOf(
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
+            UserManager.DISALLOW_INSTALL_APPS,
+            // Permite que adb (modo rápido) instale apps en el contenedor sin el instalador del fabricante.
+            UserManager.DISALLOW_DEBUGGING_FEATURES,
+        )) {
+            runCatching { dpm.clearUserRestriction(admin, restriction) }
+                .onFailure { Log.w(TAG, "clearUserRestriction($restriction)", it) }
+        }
+
+        // Algunos instaladores (p. ej. el de Xiaomi) aún miran el ajuste antiguo «Orígenes desconocidos».
+        runCatching {
+            @Suppress("DEPRECATION")
+            dpm.setSecureSetting(admin, android.provider.Settings.Secure.INSTALL_NON_MARKET_APPS, "1")
+        }.onSuccess { Log.i(TAG, "install_non_market_apps=1") }
+            .onFailure { Log.w(TAG, "setSecureSetting(install_non_market_apps)", it) }
+
+        dpm.setProfileName(admin, context.getString(R.string.container_name))
+        dpm.setProfileEnabled(admin)
+    }
+
+    private fun setComponentEnabled(context: Context, cls: Class<*>, enabled: Boolean) {
+        context.packageManager.setComponentEnabledSetting(
+            ComponentName(context, cls),
+            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+    }
+}

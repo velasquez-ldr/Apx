@@ -53,6 +53,8 @@ class CommandActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // Pase lo que pase con la instalación, el contenedor vuelve a quedar cerrado.
+        Container.allowSideloading(this, false)
         InstallStatusReceiver.listener = null
         progress?.dismiss()
         executor.shutdown()
@@ -62,12 +64,6 @@ class CommandActivity : AppCompatActivity() {
     private fun handle(intent: Intent) {
         if (!Container.isInside(this)) return finish()
         Container.setup(this)
-        // Android exige permiso por app para instalar APKs y el propietario del perfil no puede
-        // concedérselo a sí mismo. Sin él, PackageInstaller responde «tu administrador no
-        // permite instalar apps de fuentes desconocidas», que suena a política del contenedor
-        // y en realidad es este permiso. El modo rápido lo concede solo por adb; si no está
-        // disponible, se pide aquí.
-        if (!packageManager.canRequestPackageInstalls()) return askUnknownSources(intent)
         when (intent.action) {
             ACTION_INSTALL_FILES -> {
                 // Esta actividad es pública (tiene que recibir órdenes del perfil personal), así
@@ -76,7 +72,7 @@ class CommandActivity : AppCompatActivity() {
                 if (intent.getStringExtra(EXTRA_TOKEN) != token) return reject(intent)
                 val uris = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_URIS, Uri::class.java)
                 if (uris.isNullOrEmpty()) return finish()
-                install(getString(R.string.apk_installing), uris.map { uri ->
+                startInstall(intent, getString(R.string.apk_installing), uris.map { uri ->
                     { contentResolver.openInputStream(uri) ?: error(getString(R.string.apk_unreadable)) }
                 })
             }
@@ -87,7 +83,7 @@ class CommandActivity : AppCompatActivity() {
                 if (pkg == null || apks.isNullOrEmpty()) return finish()
                 val files = installedApks(pkg, apks) ?: return reject(intent)
                 val label = intent.getStringExtra(Container.EXTRA_LABEL) ?: pkg
-                install(getString(R.string.clone_preparing, label), files.map { file -> { file.inputStream() } })
+                startInstall(intent, getString(R.string.clone_preparing, label), files.map { file -> { file.inputStream() } })
             }
             else -> finish()
         }
@@ -111,6 +107,20 @@ class CommandActivity : AppCompatActivity() {
         val base = files.firstOrNull { packageManager.getPackageArchiveInfo(it.path, 0)?.packageName == pkg }
             ?: return null
         return files.takeIf { all -> all.all { it.parentFile == base.parentFile } }
+    }
+
+    /** Instala una orden ya validada. */
+    private fun startInstall(intent: Intent, message: String, sources: List<() -> java.io.InputStream>) {
+        // El contenedor no deja instalar APKs a nadie (ver Container.allowSideloading): se abre
+        // solo para esta instalación, ya validada, y se cierra al acabar o al cerrarse esta pantalla.
+        Container.allowSideloading(this, true)
+        // Android exige permiso por app para instalar APKs y el propietario del perfil no puede
+        // concedérselo a sí mismo. Sin él, PackageInstaller responde «tu administrador no
+        // permite instalar apps de fuentes desconocidas», que suena a política del contenedor
+        // y en realidad es este permiso. El modo rápido lo concede solo por adb; si no está
+        // disponible, se pide aquí.
+        if (!packageManager.canRequestPackageInstalls()) return askUnknownSources(intent)
+        install(message, sources)
     }
 
     private fun reject(intent: Intent) {
@@ -173,6 +183,7 @@ class CommandActivity : AppCompatActivity() {
                 if (confirm == null) fail(null) else startActivity(confirm)
             }
             PackageInstaller.STATUS_SUCCESS -> {
+                Container.allowSideloading(this, false)
                 val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
                 val label = pkg?.let {
                     runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)) }
@@ -182,12 +193,16 @@ class CommandActivity : AppCompatActivity() {
                 setResult(RESULT_OK)
                 finish()
             }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> finish()
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                Container.allowSideloading(this, false)
+                finish()
+            }
             else -> fail(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
         }
     }
 
     private fun fail(message: String?) {
+        Container.allowSideloading(this, false)
         progress?.dismiss()
         Toast.makeText(this, getString(R.string.apk_failed, message ?: "?"), Toast.LENGTH_LONG).show()
         setResult(RESULT_CANCELED)

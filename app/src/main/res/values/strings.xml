@@ -59,6 +59,11 @@
     <string name="verify_skip">Saltar revisión</string>
     <string name="verify_option">Saltar la revisión de Play Protect al instalar APK (más rápido, menos protección)</string>
     <string name="fast_options_title">Modo rápido</string>
+    <!-- Siblings.kt: una app del contenedor instaló otra por su cuenta. -->
+    <string name="sibling_title">Apx ha congelado %1$s</string>
+    <string name="sibling_body">La instaló %1$s, otra app del contenedor, sin pasar por Apx. Es lo que hacen algunas apps maliciosas para colar otras apps.\n\nMientras esté congelada no puede ejecutarse. Si la instalaste tú a propósito, apruébala.</string>
+    <string name="sibling_keep">Dejar congelada</string>
+    <string name="sibling_approve">Aprobar</string>
     <!-- El selector del sistema recuerda la pestaña de perfil y puede abrirse en «Trabajo»,
          donde el contenedor prohíbe leer desde una app personal. -->
     <string name="apk_pick_empty">No se eligió ningún APK. Si el selector se abre en «Trabajo», cambia a la pestaña «Personal».</string>

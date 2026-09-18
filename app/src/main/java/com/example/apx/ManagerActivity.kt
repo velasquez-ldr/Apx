@@ -115,14 +115,33 @@ class ManagerActivity : AppCompatActivity() {
 
     private fun refresh() {
         executor.execute {
+            val caught = Siblings.freezeNew(this)
             val installed = containerApps()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 findViewById<View>(R.id.loading).visibility = View.GONE
                 apps = installed
                 render()
+                showCaught(caught)
             }
         }
+    }
+
+    /** Avisa, una a una, de las apps que Apx acaba de congelar por haberlas instalado otra app. */
+    private fun showCaught(caught: List<Siblings.Caught>) {
+        val app = caught.firstOrNull() ?: return
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_snow)
+            .setTitle(getString(R.string.sibling_title, app.label))
+            .setMessage(getString(R.string.sibling_body, app.installerLabel))
+            .setCancelable(false)
+            .setNegativeButton(R.string.sibling_keep) { _, _ -> showCaught(caught.drop(1)) }
+            .setPositiveButton(R.string.sibling_approve) { _, _ ->
+                Siblings.approve(this, app.packageName)
+                refresh()
+                showCaught(caught.drop(1))
+            }
+            .show()
     }
 
     private fun render() {
@@ -240,6 +259,8 @@ class ManagerActivity : AppCompatActivity() {
 
     /** Congelar = ocultar la app: no se puede ejecutar ni aparece, pero conserva sus datos. */
     private fun setFrozen(item: AppItem, frozen: Boolean) {
+        // Descongelar a mano es confiar en la app: Apx no debe volver a congelarla a tus espaldas.
+        if (!frozen) Siblings.approve(this, item.packageName)
         dpm.setApplicationHidden(admin, item.packageName, frozen)
         refresh()
     }

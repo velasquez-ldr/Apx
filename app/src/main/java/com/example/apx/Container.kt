@@ -103,8 +103,8 @@ object Container {
             .onFailure { Log.e(TAG, "cross-profile filter failed", it) }
 
         // Android crea el perfil prohibiendo instalar APKs; Apx los necesita para aislar apps.
+        // «Fuentes desconocidas» no se quita aquí: ver [allowSideloading].
         for (restriction in listOf(
-            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
             UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
             UserManager.DISALLOW_INSTALL_APPS,
             // Permite que adb (modo rápido) instale apps en el contenedor sin el instalador del fabricante.
@@ -121,8 +121,31 @@ object Container {
         }.onSuccess { Log.i(TAG, "install_non_market_apps=1") }
             .onFailure { Log.w(TAG, "setSecureSetting(install_non_market_apps)", it) }
 
+        allowSideloading(context, false)
+
         dpm.setProfileName(admin, context.getString(R.string.container_name))
         dpm.setProfileEnabled(admin)
+    }
+
+    /**
+     * Abre o cierra la instalación de APKs dentro del contenedor.
+     *
+     * Cerrada, ninguna app del contenedor puede instalar otras, ni aunque el usuario le dé el
+     * permiso «Instalar apps desconocidas» (Android lo muestra bloqueado por el administrador).
+     * Es lo que impide que una app dudosa instale después a sus «hermanos». Apx la abre solo
+     * mientras instala ella ([CommandActivity]) y la vuelve a cerrar al terminar; [setup] la
+     * cierra siempre, así que si algo se queda a medias, se arregla solo la próxima vez.
+     *
+     * La Play Store del contenedor no se ve afectada: es una app del sistema, no una fuente
+     * desconocida. Se ejecuta dentro del contenedor.
+     */
+    fun allowSideloading(context: Context, allowed: Boolean) {
+        val dpm = dpm(context)
+        val admin = admin(context)
+        runCatching {
+            if (allowed) dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+            else dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        }.onFailure { Log.w(TAG, "allowSideloading($allowed)", it) }
     }
 
     private fun setComponentEnabled(context: Context, cls: Class<*>, enabled: Boolean) {

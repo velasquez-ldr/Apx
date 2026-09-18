@@ -41,6 +41,15 @@
     <string name="apk_installed">App instalada en el contenedor</string>
     <string name="apk_failed">No se pudo instalar: %1$s</string>
     <string name="apk_unreadable">No se pudo leer el archivo</string>
+    <!-- Android exige permiso por app para instalar APKs; el propietario del perfil no
+         puede concedérselo a sí mismo (sí puede adb, ver LocalAdb.allowUnknownSources). -->
+    <string name="unknown_sources_title">Falta un permiso</string>
+    <string name="unknown_sources_body">Android necesita tu permiso para que Apx instale apps dentro del contenedor.\n\nActívalo para Apx y vuelve aquí: la instalación sigue sola.</string>
+    <string name="unknown_sources_open">Dar permiso</string>
+    <!-- El selector del sistema recuerda la pestaña de perfil y puede abrirse en «Trabajo»,
+         donde el contenedor prohíbe leer desde una app personal. -->
+    <string name="apk_pick_empty">No se eligió ningún APK. Si el selector se abre en «Trabajo», cambia a la pestaña «Personal».</string>
+    <string name="apk_share_hint">También puedes abrir el APK desde tu gestor de archivos y elegir Apx.</string>
     <string name="action_open">Abrir</string>
     <string name="action_freeze">Congelar</string>
     <string name="action_unfreeze">Descongelar</string>

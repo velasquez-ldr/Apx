@@ -3,10 +3,12 @@ package com.example.apx
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.CrossProfileApps
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -14,6 +16,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.DocumentsContract
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
@@ -21,6 +24,7 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -65,6 +69,9 @@ class MainActivity : AppCompatActivity() {
     private var query = ""
     private var progress: androidx.appcompat.app.AlertDialog? = null
 
+    /** El permiso de instalación del contenedor solo hace falta concederlo una vez. */
+    private var unknownSourcesAllowed = false
+
     private val showingIsolated get() = toggle.checkedButtonId == R.id.tab_isolated
 
     private val provisioning =
@@ -80,16 +87,28 @@ class MainActivity : AppCompatActivity() {
     private val installer =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
 
+    /**
+     * Selector de APK del perfil personal.
+     *
+     * El selector del sistema recuerda la última pestaña de perfil usada y puede abrirse en
+     * «Trabajo», donde el contenedor —del que Apx es administrador— prohíbe leer desde una app
+     * personal («No se pueden seleccionar archivos trabajo»). Apuntarlo a las Descargas
+     * personales ayuda, pero algunos fabricantes conservan la pestaña igualmente: por eso, si
+     * el usuario vuelve sin elegir nada, se le explica; y por eso Apx acepta además el APK
+     * directamente desde el gestor de archivos (ver [apksFrom]).
+     */
     private val apkPicker =
-        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            val user = containerUser
-            if (uris.isEmpty() || user == null) return@registerForActivityResult
-            runInBackground(getString(R.string.installing_apk), {
-                LocalAdb.installApks(this, uris, user)
-            }) { result ->
-                val msg = if (result.ok) getString(R.string.apk_installed)
-                else getString(R.string.apk_failed, result.output)
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        registerForActivityResult(object : ActivityResultContracts.OpenMultipleDocuments() {
+            override fun createIntent(context: Context, input: Array<String>): Intent =
+                super.createIntent(context, input).putExtra(
+                    DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri(STORAGE_PROVIDER, "primary:Download"),
+                )
+        }) { uris ->
+            if (uris.isEmpty()) {
+                Toast.makeText(this, R.string.apk_pick_empty, Toast.LENGTH_LONG).show()
+            } else {
+                installApks(uris)
             }
         }
 
@@ -147,10 +166,17 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
+        // refresh() resuelve containerUser de forma síncrona, así que ya está listo debajo.
         refresh()
         renderFastMode()
+        handleIncomingApk(intent)
     }
 
     // ---------- Estado ----------
@@ -353,6 +379,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Instala los APK indicados en el contenedor con el modo rápido. */
+    private fun installApks(uris: List<Uri>) {
+        val user = containerUser ?: return
+        runInBackground(getString(R.string.installing_apk), {
+            LocalAdb.installApks(this, uris, user)
+        }) { result ->
+            val msg = if (result.ok) getString(R.string.apk_installed)
+            else getString(R.string.apk_failed, result.output)
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * APK que llegan desde fuera: «Abrir con → Apx» o «Compartir → Apx» en el gestor de
+     * archivos. Es la vía que no depende del selector del sistema ni de sus pestañas de perfil.
+     */
+    private fun apksFrom(intent: Intent): List<Uri> = when (intent.action) {
+        Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+        Intent.ACTION_SEND ->
+            listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        Intent.ACTION_SEND_MULTIPLE ->
+            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> emptyList()
+    }
+
+    /** Atiende un APK recibido de otra app, si el contenedor ya existe. */
+    private fun handleIncomingApk(intent: Intent) {
+        val uris = apksFrom(intent)
+        if (uris.isEmpty()) return
+        // Se consume: al girar la pantalla no debe reinstalarse.
+        setIntent(Intent(this, MainActivity::class.java))
+        withFastMode(required = true) { installApks(uris) }
+    }
+
     // ---------- Modo rápido ----------
 
     private fun renderFastMode() {
@@ -361,6 +421,16 @@ class MainActivity : AppCompatActivity() {
         fastStatus.setText(R.string.fast_checking)
         executor.execute {
             val ready = LocalAdb.state(this) == LocalAdb.State.READY
+            if (ready) {
+                // Si una instalación anterior murió a medias, dejó tocado un ajuste del sistema.
+                LocalAdb.restorePendingSettings(this)
+                // Una vez por sesión: deja al Apx del contenedor instalar APKs por su cuenta,
+                // para que el gestor de dentro no tropiece con «fuentes desconocidas».
+                if (!unknownSourcesAllowed) {
+                    containerUser?.let { LocalAdb.allowUnknownSources(this, it) }
+                    unknownSourcesAllowed = true
+                }
+            }
             runOnUiThread { if (!isDestroyed) showFastStatus(ready) }
         }
     }
@@ -425,12 +495,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
 
-    /** Ejecuta [work] en segundo plano mostrando un diálogo de progreso si hay [message]. */
+    /**
+     * Ejecuta [work] en segundo plano mostrando un diálogo de progreso si hay [message].
+     *
+     * El diálogo se puede descartar: si un comando tarda más de la cuenta, la app no se queda
+     * bloqueada. El trabajo sigue en marcha y su resultado llega igualmente por Toast.
+     */
     private fun <T> runInBackground(message: String?, work: () -> T, done: (T) -> Unit) {
         if (message != null) {
             progress = MaterialAlertDialogBuilder(this)
                 .setView(R.layout.dialog_progress)
-                .setCancelable(false)
+                .setCancelable(true)
                 .show()
                 .also { it.findViewById<TextView>(R.id.progress_text)?.text = message }
         }
@@ -462,5 +537,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, getString(R.string.go_to_manager, item.label), Toast.LENGTH_LONG).show()
             openManager()
         }
+    }
+
+    private companion object {
+        /** Proveedor del almacenamiento del propio teléfono en el selector de archivos. */
+        const val STORAGE_PROVIDER = "com.android.externalstorage.documents"
     }
 }

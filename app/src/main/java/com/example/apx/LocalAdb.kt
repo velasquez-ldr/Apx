@@ -39,6 +39,7 @@ object LocalAdb {
     private const val TAG = "ApxAdb"
     private const val PREFS = "local_adb"
     private const val KEY_PAIRED = "paired"
+    private const val KEY_VERIFY_BACKUP = "verify_adb_installs_backup"
 
     enum class State { NOT_PAIRED, NOT_CONNECTED, READY }
 
@@ -100,52 +101,155 @@ object LocalAdb {
     fun uninstall(context: Context, pkg: String, user: UserHandle) =
         exec(context, "pm uninstall --user ${user.id()} $pkg")
 
+    /**
+     * Permite a Apx instalar APKs dentro del contenedor.
+     *
+     * Android exige un permiso por app («Instalar apps desconocidas») y el propietario del
+     * perfil no puede concedérselo a sí mismo; adb sí. Sin él, PackageInstaller responde
+     * «tu administrador no permite instalar apps de fuentes desconocidas», que parece una
+     * política del contenedor y en realidad es este permiso.
+     */
+    fun allowUnknownSources(context: Context, user: UserHandle) = exec(
+        context,
+        "appops set --user ${user.id()} ${context.packageName} REQUEST_INSTALL_PACKAGES allow",
+    )
+
     /** Instala uno o varios APK (base + splits) en [user]. Bloquea. */
     fun installApks(context: Context, uris: List<Uri>, user: UserHandle): Result {
-        // pm necesita el tamaño exacto de cada archivo: se copian primero a la caché.
-        val files = uris.mapIndexed { i, uri ->
-            File(context.cacheDir, "install_$i.apk").also { file ->
+        val files = mutableListOf<File>()
+        try {
+            // pm necesita el tamaño exacto de cada archivo: se copian primero a la caché.
+            uris.forEachIndexed { i, uri ->
+                val file = File(context.cacheDir, "install_$i.apk")
+                files += file
                 val input = context.contentResolver.openInputStream(uri)
                     ?: return Result(false, context.getString(R.string.apk_unreadable))
                 input.use { src -> file.outputStream().use { src.copyTo(it) } }
             }
-        }
-        try {
-            val create = exec(context, "pm install-create -r --user ${user.id()}")
-            val session = Regex("""\[(\d+)]""").find(create.output)?.groupValues?.get(1)
-                ?: return Result(false, create.output)
-            for ((i, file) in files.withIndex()) {
-                val write = file.inputStream().use {
-                    exec(context, "pm install-write -S ${file.length()} $session apk_$i -", stdin = it)
+            return withoutAdbVerification(context) {
+                val create = exec(context, "pm install-create -r --user ${user.id()}")
+                val session = Regex("""\[(\d+)]""").find(create.output)?.groupValues?.get(1)
+                    ?: return@withoutAdbVerification Result(
+                        false, create.output.ifBlank { "install-create no devolvió sesión" },
+                    )
+                var failure: Result? = null
+                for ((i, file) in files.withIndex()) {
+                    val write = file.inputStream().use {
+                        exec(context, "pm install-write -S ${file.length()} $session apk_$i -", stdin = it)
+                    }
+                    if (!write.ok) {
+                        exec(context, "pm install-abandon $session")
+                        failure = write
+                        break
+                    }
                 }
-                if (!write.ok) {
-                    exec(context, "pm install-abandon $session")
-                    return write
-                }
+                failure ?: exec(context, "pm install-commit $session")
             }
-            return exec(context, "pm install-commit $session")
         } finally {
             files.forEach { it.delete() }
         }
     }
 
-    /** Ejecuta [command] por el servicio `exec:` de adb (sin terminal, datos binarios limpios). */
+    /** Ajuste global que decide si Play Protect verifica lo que se instala por adb. */
+    private const val VERIFY_ADB_INSTALLS = "verifier_verify_adb_installs"
+
+    /**
+     * Ejecuta [block] con la verificación de instalaciones por adb desactivada, y la restaura
+     * pase lo que pase.
+     *
+     * Play Protect verifica cada instalación por adb; con un APK grande puede tardar minutos o
+     * no contestar nunca, y `pm install-commit` se queda bloqueado esperando (medido en un
+     * POCO F3: 35 MB → más de 5 minutos colgado, frente a 2 segundos sin verificar).
+     *
+     * Solo afecta a las instalaciones hechas por adb y solo durante esta operación: es el APK
+     * que tú acabas de elegir, no una app descargada a tus espaldas.
+     */
+    private fun <T> withoutAdbVerification(context: Context, block: () -> T): T {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Si un intento anterior murió sin restaurar (el proceso puede morir a mitad de una
+        // instalación), el ajuste quedó en 0 y leerlo ahora daría un «original» falso. El valor
+        // guardado manda: es el único que de verdad era tuyo.
+        val original = prefs.getString(KEY_VERIFY_BACKUP, null)
+            ?: exec(context, "settings get global $VERIFY_ADB_INSTALLS").output.trim()
+        prefs.edit().putString(KEY_VERIFY_BACKUP, original).commit()
+        exec(context, "settings put global $VERIFY_ADB_INSTALLS 0")
+        return try {
+            block()
+        } finally {
+            restore(context, original)
+        }
+    }
+
+    /** Devuelve el ajuste a [original]; «null»/vacío significaba «sin definir». */
+    private fun restore(context: Context, original: String) {
+        exec(
+            context,
+            if (original.isEmpty() || original == "null") "settings delete global $VERIFY_ADB_INSTALLS"
+            else "settings put global $VERIFY_ADB_INSTALLS $original",
+        )
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_VERIFY_BACKUP).commit()
+    }
+
+    /**
+     * Repara el ajuste si una instalación anterior se quedó a medias (proceso muerto, adb caído).
+     * Comprobar la preferencia no cuesta nada; solo se habla con adb si de verdad quedó pendiente.
+     * Bloquea: llamar fuera del hilo principal.
+     */
+    fun restorePendingSettings(context: Context) {
+        val pending = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_VERIFY_BACKUP, null) ?: return
+        Log.w(TAG, "restaurando $VERIFY_ADB_INSTALLS pendiente -> $pending")
+        restore(context, pending)
+    }
+
+    /** Marca con la que el shell nos devuelve el código de salida del comando. */
+    private const val RC_MARKER = "__apx_rc="
+
+    /**
+     * Ejecuta [command] por el servicio `exec:` de adb (sin terminal, datos binarios limpios,
+     * que es lo que necesita `pm install-write` para recibir el APK por stdin).
+     *
+     * `exec:` no transmite stderr, y `pm` escribe ahí sus errores: sin esto, un fallo llega
+     * como cadena vacía y el usuario no ve el motivo. Por eso el comando se envuelve en
+     * `sh -c` con `2>&1`, y se añade el código de salida para no tener que deducir el
+     * resultado del texto. `sh -c` lee el guion de sus argumentos, no de stdin, así que el
+     * APK sigue llegando intacto a `pm`.
+     */
     private fun exec(context: Context, command: String, stdin: InputStream? = null): Result = runCatching {
         check(connect(context)) { context.getString(R.string.fast_mode_unavailable) }
-        manager(context).openStream("exec:$command").use { stream ->
+        val script = quote("$command 2>&1; echo $RC_MARKER$?")
+        manager(context).openStream("exec:sh -c $script").use { stream ->
             stdin?.let { src ->
                 val out = stream.openOutputStream()
                 src.copyTo(out)
                 out.flush()
             }
-            val output = readAll(stream).trim()
-            Log.i(TAG, "$command -> $output")
-            Result(output.startsWith("Success") || output.contains("installed for user"), output)
+            val raw = readAll(stream).trim()
+            val marker = raw.lastIndexOf(RC_MARKER)
+            val output = (if (marker < 0) raw else raw.substring(0, marker)).trim()
+            val code = if (marker < 0) null else raw.substring(marker + RC_MARKER.length).trim().toIntOrNull()
+            Log.i(TAG, "$command -> rc=$code $output")
+            val ok = when (code) {
+                0 -> true
+                // Sin marca no hubo shell (p. ej. `sh` ausente): se vuelve al texto de pm.
+                null -> output.startsWith("Success") || output.contains("installed for user")
+                else -> false
+            }
+            val detail = when {
+                output.isNotEmpty() -> output
+                code != null -> "pm terminó con código $code sin decir nada"
+                // Ni salida ni marca: adb aceptó el stream pero no respondió.
+                else -> "adb no respondió a «$command»"
+            }
+            Result(ok, detail)
         }
     }.getOrElse {
         Log.e(TAG, "exec $command", it)
         Result(false, it.message.orEmpty())
     }
+
+    /** Envuelve [text] en comillas simples para pasarlo como un solo argumento a `sh -c`. */
+    private fun quote(text: String) = "'" + text.replace("'", """'\''""") + "'"
 
     /**
      * Lee hasta que adb cierra el stream. libadb lanza IOException («Stream closed») al
@@ -166,8 +270,21 @@ object LocalAdb {
         return out.toString(Charsets.UTF_8.name())
     }
 
-    /** Id numérico del usuario (p. ej. 10); `UserHandle.getIdentifier()` es API oculta. */
-    private fun UserHandle.id(): String = hashCode().toString()
+    /**
+     * Id numérico del usuario (p. ej. 10), que es lo que espera `pm --user`.
+     * `UserHandle.getIdentifier()` es API oculta, así que se deduce de `toString()`
+     * («UserHandle{10}»), que es el formato estable de AOSP. `hashCode()` devuelve el mismo
+     * valor y sirve de respaldo; si discrepan, se avisa porque todos los comandos `pm`
+     * dependen de este número.
+     */
+    private fun UserHandle.id(): String {
+        val parsed = Regex("""\d+""").find(toString())?.value?.toIntOrNull()
+        val fallback = hashCode()
+        if (parsed != null && parsed != fallback) {
+            Log.w(TAG, "user id ambiguo: toString=$this -> $parsed, hashCode=$fallback")
+        }
+        return (parsed ?: fallback).toString()
+    }
 
     // ---------- Conexión ----------
 

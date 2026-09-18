@@ -87,7 +87,7 @@ Apx se ejecuta en los dos lados:
 | Vía | Cómo | Cuándo funciona |
 |---|---|---|
 | **Modo rápido** | `pm install-existing --user 10` / `pm install-create…` por adb local | Siempre (recomendado) |
-| **Método normal** | La orden viaja por el canal «compartir» (`ACTION_SEND` con tipo `application/vnd.apx.install`); el contenedor copia el APK de `/data/app` y lo instala con `PackageInstaller` | En la mayoría de teléfonos; **bloqueado en Xiaomi** |
+| **Método normal** | La orden viaja por el canal «compartir» (`ACTION_SEND` con tipo `application/vnd.apx.install`); el contenedor copia el APK de `/data/app` y lo instala con `PackageInstaller` | Siempre, con el permiso «Instalar apps desconocidas» concedido en el contenedor. Pide confirmación al instalador del sistema |
 | **Play Store del contenedor** | Se activa con `enableSystemApp` | Siempre |
 
 ## Lo que descubrimos en Xiaomi (HyperOS / MIUI)
@@ -101,7 +101,9 @@ El teléfono de pruebas (POCO F3, Android 16) sacó a la luz varios bloqueos. Es
 | `installExistingPackage` falla | Solo está permitido a administradores «afiliados» (empresas) | Copiar el APK de `/data/app` e instalarlo con `PackageInstaller` |
 | El aviso de «instalación lista» no llegaba | Android 15+ bloquea que el sistema abra actividades de la app (`Abort background activity starts`) | Recibir el resultado por `BroadcastReceiver` |
 | *«Tu administrador no permite instalar apps de fuentes desconocidas»* | Restricciones por defecto del perfil de trabajo | Apx quita `no_install_unknown_sources`, `no_install_apps` y `no_debugging_features` |
-| El mismo aviso, aun sin restricciones | **El instalador de Xiaomi bloquea instalar APKs dentro de perfiles de trabajo.** Afecta igual a Shelter e Island | **Modo rápido**: instalar por adb, sin pasar por el instalador de Xiaomi |
+| El mismo aviso, aun sin restricciones | No era Xiaomi: Android exige el permiso por app **«Instalar apps desconocidas»** (`REQUEST_INSTALL_PACKAGES`) y el propietario del perfil **no puede concedérselo a sí mismo**. El mensaje habla del administrador, así que parecía una política del contenedor | Concederlo por adb (`appops set --user 10 … allow`) al activar el modo rápido; si no hay adb, `CommandActivity` lleva al usuario a darlo a mano |
+| `pm install-commit` se queda colgado con APK grandes | **Play Protect** verifica toda instalación por adb y no contesta; medido: 35 MB → +5 min colgado frente a 2 s sin verificar. HyperOS no admite `--skip-verification` | Desactivar `verifier_verify_adb_installs` solo durante la instalación y restaurarlo siempre |
+| El selector de APK dice «No se pueden seleccionar archivos trabajo» | El selector del sistema recuerda la pestaña de perfil y se queda en «Trabajo», donde una app personal no puede leer | Aceptar el APK directamente desde el gestor de archivos (`ACTION_VIEW`/`ACTION_SEND`), sin pasar por el selector |
 
 ## Estructura del código
 
@@ -151,7 +153,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - **Un solo contenedor.** Android permite un único perfil de trabajo por teléfono. Las apps del contenedor están separadas de tu perfil personal, pero no entre sí: comparten el almacenamiento, las cuentas y los contactos del contenedor.
 - Si ya hay otro perfil de trabajo (Shelter, Island o uno de empresa), Apx no puede crear el suyo.
 - Android no deja a Apx *conceder* cámara, micrófono ni ubicación a las apps aisladas; solo bloquearlos.
-- En Xiaomi, sin el modo rápido, solo se puede instalar desde la Play Store del contenedor.
+- El modo rápido no es imprescindible para instalar APKs en el contenedor: el gestor de dentro también puede, con el permiso «Instalar apps desconocidas» concedido. Sí lo es para **aislar** apps ya instaladas al instante.
 
 ## Firma y publicación
 
@@ -169,6 +171,6 @@ Por eso, de momento, el *release* se firma con la misma clave que el *debug*. An
 - **Pausa programada** del contenedor (por horario o al bloquear la pantalla).
 - **Botón en ajustes rápidos** para pausar o reanudar.
 - **Contenedores extra** mediante usuarios secundarios, con el modo rápido.
-- Que la tarjeta «Instalar APK» del gestor use también el modo rápido.
+- Que la tarjeta «Instalar APK» del gestor use también el modo rápido (evitaría la confirmación del instalador del sistema).
 - Limpiar el canal de filtros entre perfiles que HyperOS ignora.
 - Control de versiones con git.

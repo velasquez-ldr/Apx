@@ -5,11 +5,13 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
 import java.util.concurrent.Executors
@@ -26,6 +28,9 @@ class CommandActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var progress: AlertDialog? = null
 
+    /** Orden a la espera de que el usuario conceda «Instalar apps desconocidas». */
+    private var pendingInstall: Intent? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         InstallStatusReceiver.listener = { status -> runOnUiThread { onStatus(status) } }
@@ -35,6 +40,15 @@ class CommandActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Se vuelve de los ajustes de «Instalar apps desconocidas»: se retoma donde se dejó.
+        val retry = pendingInstall ?: return
+        if (!packageManager.canRequestPackageInstalls()) return
+        pendingInstall = null
+        handle(retry)
     }
 
     override fun onDestroy() {
@@ -47,6 +61,12 @@ class CommandActivity : AppCompatActivity() {
     private fun handle(intent: Intent) {
         if (!Container.isInside(this)) return finish()
         Container.setup(this)
+        // Android exige permiso por app para instalar APKs y el propietario del perfil no puede
+        // concedérselo a sí mismo. Sin él, PackageInstaller responde «tu administrador no
+        // permite instalar apps de fuentes desconocidas», que suena a política del contenedor
+        // y en realidad es este permiso. El modo rápido lo concede solo por adb; si no está
+        // disponible, se pide aquí.
+        if (!packageManager.canRequestPackageInstalls()) return askUnknownSources(intent)
         when (intent.action) {
             ACTION_INSTALL_FILES -> {
                 val uris = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_URIS, Uri::class.java)
@@ -65,6 +85,28 @@ class CommandActivity : AppCompatActivity() {
             }
             else -> finish()
         }
+    }
+
+    /** Lleva al usuario a conceder «Instalar apps desconocidas» y reanuda al volver. */
+    private fun askUnknownSources(intent: Intent) {
+        pendingInstall = intent
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.unknown_sources_title)
+            .setMessage(R.string.unknown_sources_body)
+            .setCancelable(false)
+            .setNegativeButton(R.string.cancel) { _, _ -> pendingInstall = null; finish() }
+            .setPositiveButton(R.string.unknown_sources_open) { _, _ ->
+                val settings = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    "package:$packageName".toUri(),
+                )
+                runCatching { startActivity(settings) }.onFailure {
+                    Log.w(TAG, "no hay ajustes de fuentes desconocidas", it)
+                    pendingInstall = null
+                    fail(getString(R.string.unknown_sources_title))
+                }
+            }
+            .show()
     }
 
     private fun install(message: String, sources: List<() -> java.io.InputStream>) {

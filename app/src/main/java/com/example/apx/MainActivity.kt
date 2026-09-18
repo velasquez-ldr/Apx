@@ -31,6 +31,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.io.File
 import java.util.concurrent.Executors
 
 /** Pantalla principal, en el perfil personal. */
@@ -108,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             if (uris.isEmpty()) {
                 Toast.makeText(this, R.string.apk_pick_empty, Toast.LENGTH_LONG).show()
             } else {
-                installApks(uris)
+                installApks(uris, fromOtherApp = false)
             }
         }
 
@@ -153,7 +154,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.setup_button).setOnClickListener { createContainer() }
         findViewById<View>(R.id.manage_button).setOnClickListener { openManager() }
         pauseButton.setOnClickListener { togglePause() }
-        fastStatus.setOnClickListener { withFastMode(required = true) {} }
+        fastStatus.setOnClickListener { withFastMode(required = true) { showFastOptions() } }
         apkFab.setOnClickListener { pickApk() }
 
         launcherApps.registerCallback(packageCallback, mainHandler)
@@ -379,16 +380,93 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Instala los APK indicados en el contenedor con el modo rápido. */
-    private fun installApks(uris: List<Uri>) {
+    /**
+     * Instala APK en el contenedor con el modo rápido. Primero se copian (hace falta para `pm`
+     * y para leerlos); si vienen de otra app ([fromOtherApp]) se enseña qué son y se pide
+     * confirmación, porque cualquier app del teléfono puede mandarle un APK a Apx.
+     */
+    private fun installApks(uris: List<Uri>, fromOtherApp: Boolean) {
         val user = containerUser ?: return
+        runInBackground(getString(R.string.apk_reading), { LocalAdb.stageApks(this, uris) }) { staged ->
+            when {
+                staged == null -> Toast.makeText(this, R.string.apk_unreadable, Toast.LENGTH_LONG).show()
+                fromOtherApp -> confirmIncoming(staged, user)
+                else -> withVerificationChoice { skip -> installStaged(staged, user, skip) }
+            }
+        }
+    }
+
+    /** Pide confirmación con los datos del propio APK, no los del nombre del archivo. */
+    private fun confirmIncoming(staged: List<File>, user: UserHandle) {
+        val apk = staged.firstNotNullOfOrNull { file ->
+            packageManager.getPackageArchiveInfo(file.path, 0)?.also { info ->
+                // Sin esto el sistema no sabe de dónde sacar el nombre y el icono.
+                info.applicationInfo?.sourceDir = file.path
+                info.applicationInfo?.publicSourceDir = file.path
+            }
+        }
+        val app = apk?.applicationInfo
+        if (apk == null || app == null) {
+            staged.first().parentFile?.deleteRecursively()
+            Toast.makeText(this, R.string.apk_invalid, Toast.LENGTH_LONG).show()
+            return
+        }
+        val label = app.loadLabel(packageManager)
+        MaterialAlertDialogBuilder(this)
+            .setIcon(app.loadIcon(packageManager))
+            .setTitle(getString(R.string.incoming_title, label))
+            .setMessage(getString(R.string.incoming_body, apk.packageName, apk.versionName ?: "?"))
+            .setCancelable(false)
+            .setNegativeButton(R.string.cancel) { _, _ -> staged.first().parentFile?.deleteRecursively() }
+            .setPositiveButton(R.string.incoming_install) { _, _ ->
+                withVerificationChoice { skip -> installStaged(staged, user, skip) }
+            }
+            .show()
+    }
+
+    /**
+     * Saltarse Play Protect acelera mucho los APK grandes (con él, la instalación puede quedarse
+     * colgada), pero es una protección menos: lo decide el usuario, una vez, y lo puede cambiar
+     * tocando «Modo rápido activo».
+     */
+    private fun withVerificationChoice(action: (skip: Boolean) -> Unit) {
+        LocalAdb.skipVerification(this)?.let { return action(it) }
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_shield)
+            .setTitle(R.string.verify_title)
+            .setMessage(R.string.verify_body)
+            .setCancelable(false)
+            .setNegativeButton(R.string.verify_keep) { _, _ ->
+                LocalAdb.setSkipVerification(this, false)
+                action(false)
+            }
+            .setPositiveButton(R.string.verify_skip) { _, _ ->
+                LocalAdb.setSkipVerification(this, true)
+                action(true)
+            }
+            .show()
+    }
+
+    private fun installStaged(staged: List<File>, user: UserHandle, skipVerification: Boolean) {
         runInBackground(getString(R.string.installing_apk), {
-            LocalAdb.installApks(this, uris, user)
+            LocalAdb.installStaged(this, staged, user, skipVerification)
         }) { result ->
             val msg = if (result.ok) getString(R.string.apk_installed)
             else getString(R.string.apk_failed, result.output)
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Opciones del modo rápido, al tocar «Modo rápido activo». */
+    private fun showFastOptions() {
+        val checked = booleanArrayOf(LocalAdb.skipVerification(this) == true)
+        MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_shield)
+            .setTitle(R.string.fast_options_title)
+            .setMultiChoiceItems(arrayOf(getString(R.string.verify_option)), checked) { _, _, on -> checked[0] = on }
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.save) { _, _ -> LocalAdb.setSkipVerification(this, checked[0]) }
+            .show()
     }
 
     /**
@@ -410,7 +488,7 @@ class MainActivity : AppCompatActivity() {
         if (uris.isEmpty()) return
         // Se consume: al girar la pantalla no debe reinstalarse.
         setIntent(Intent(this, MainActivity::class.java))
-        withFastMode(required = true) { installApks(uris) }
+        withFastMode(required = true) { installApks(uris, fromOtherApp = true) }
     }
 
     // ---------- Modo rápido ----------

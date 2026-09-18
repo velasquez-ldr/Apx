@@ -43,6 +43,7 @@ class ManagerActivity : AppCompatActivity() {
                 Intent(this, CommandActivity::class.java)
                     .setAction(CommandActivity.ACTION_INSTALL_FILES)
                     .putParcelableArrayListExtra(CommandActivity.EXTRA_URIS, ArrayList(uris))
+                    .putExtra(CommandActivity.EXTRA_TOKEN, CommandActivity.token)
             )
         }
 

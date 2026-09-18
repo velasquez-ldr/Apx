@@ -46,6 +46,19 @@
     <string name="unknown_sources_title">Falta un permiso</string>
     <string name="unknown_sources_body">Android necesita tu permiso para que Apx instale apps dentro del contenedor.\n\nActívalo para Apx y vuelve aquí: la instalación sigue sola.</string>
     <string name="unknown_sources_open">Dar permiso</string>
+    <string name="install_rejected">orden rechazada: no viene de Apx</string>
+    <string name="apk_reading">Leyendo el APK…</string>
+    <string name="incoming_install">Instalar</string>
+    <string name="apk_invalid">Ese archivo no es un APK válido</string>
+    <!-- Cualquier app puede mandarle un APK a Apx: se confirma con los datos del propio APK. -->
+    <string name="incoming_title">¿Instalar %1$s en el contenedor?</string>
+    <string name="incoming_body">%1$s · versión %2$s\n\nOtra app ha pedido instalar este APK. Instálalo solo si lo has elegido tú.</string>
+    <string name="verify_title">Revisión de Play Protect</string>
+    <string name="verify_body">Play Protect revisa cada APK que instala el modo rápido. Con archivos grandes puede tardar varios minutos o no terminar nunca.\n\nApx puede saltarse esa revisión mientras instala los APK que tú eliges, y la vuelve a activar al terminar. Es más rápido, pero es una protección menos.\n\nPuedes cambiarlo cuando quieras tocando «Modo rápido activo».</string>
+    <string name="verify_keep">Mantener revisión</string>
+    <string name="verify_skip">Saltar revisión</string>
+    <string name="verify_option">Saltar la revisión de Play Protect al instalar APK (más rápido, menos protección)</string>
+    <string name="fast_options_title">Modo rápido</string>
     <!-- El selector del sistema recuerda la pestaña de perfil y puede abrirse en «Trabajo»,
          donde el contenedor prohíbe leer desde una app personal. -->
     <string name="apk_pick_empty">No se eligió ningún APK. Si el selector se abre en «Trabajo», cambia a la pestaña «Personal».</string>

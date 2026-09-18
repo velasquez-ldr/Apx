@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
  * no hace falta ninguna otra app.
  *
  * Instala con el gestor de paquetes de Android directamente, sin pasar por el instalador
- * del fabricante (que en Xiaomi bloquea instalar dentro del contenedor).
+ * del sistema ni sus pantallas de confirmación.
  * La conexión es local (teléfono → teléfono); nada sale a internet.
  */
 object LocalAdb {
@@ -40,6 +40,8 @@ object LocalAdb {
     private const val PREFS = "local_adb"
     private const val KEY_PAIRED = "paired"
     private const val KEY_VERIFY_BACKUP = "verify_adb_installs_backup"
+    private const val KEY_SKIP_VERIFICATION = "skip_verification"
+    private const val STAGING_DIR = "apks"
 
     enum class State { NOT_PAIRED, NOT_CONNECTED, READY }
 
@@ -114,41 +116,67 @@ object LocalAdb {
         "appops set --user ${user.id()} ${context.packageName} REQUEST_INSTALL_PACKAGES allow",
     )
 
-    /** Instala uno o varios APK (base + splits) en [user]. Bloquea. */
-    fun installApks(context: Context, uris: List<Uri>, user: UserHandle): Result {
-        val files = mutableListOf<File>()
-        try {
-            // pm necesita el tamaño exacto de cada archivo: se copian primero a la caché.
-            uris.forEachIndexed { i, uri ->
-                val file = File(context.cacheDir, "install_$i.apk")
-                files += file
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: return Result(false, context.getString(R.string.apk_unreadable))
-                input.use { src -> file.outputStream().use { src.copyTo(it) } }
-            }
-            return withoutAdbVerification(context) {
-                val create = exec(context, "pm install-create -r --user ${user.id()}")
-                val session = Regex("""\[(\d+)]""").find(create.output)?.groupValues?.get(1)
-                    ?: return@withoutAdbVerification Result(
-                        false, create.output.ifBlank { "install-create no devolvió sesión" },
-                    )
-                var failure: Result? = null
-                for ((i, file) in files.withIndex()) {
-                    val write = file.inputStream().use {
-                        exec(context, "pm install-write -S ${file.length()} $session apk_$i -", stdin = it)
-                    }
-                    if (!write.ok) {
-                        exec(context, "pm install-abandon $session")
-                        failure = write
-                        break
-                    }
+    /**
+     * Copia los APK a la caché. `pm` necesita el tamaño exacto de cada archivo, y así además se
+     * pueden examinar antes de instalarlos. Cada lote va en su carpeta; las de lotes viejos que
+     * se quedaron sin instalar (diálogo cancelado, app cerrada) se borran aquí.
+     * Devuelve null si algún archivo no se puede leer. Bloquea.
+     */
+    fun stageApks(context: Context, uris: List<Uri>): List<File>? {
+        val root = File(context.cacheDir, STAGING_DIR)
+        val stale = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1)
+        root.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.deleteRecursively() }
+        val batch = File(root, System.nanoTime().toString()).apply { mkdirs() }
+        return try {
+            uris.mapIndexed { i, uri ->
+                File(batch, "apk_$i.apk").also { file ->
+                    val input = context.contentResolver.openInputStream(uri) ?: error("sin datos: $uri")
+                    input.use { src -> file.outputStream().use { src.copyTo(it) } }
                 }
-                failure ?: exec(context, "pm install-commit $session")
             }
-        } finally {
-            files.forEach { it.delete() }
+        } catch (e: Exception) {
+            Log.w(TAG, "no se pudo leer el APK", e)
+            batch.deleteRecursively()
+            null
         }
     }
+
+    /**
+     * Instala en [user] los APK preparados con [stageApks] (base + splits) y los borra.
+     * Si [skipVerification], Play Protect no los revisa (ver [withoutAdbVerification]). Bloquea.
+     */
+    fun installStaged(context: Context, files: List<File>, user: UserHandle, skipVerification: Boolean): Result =
+        try {
+            if (skipVerification) withoutAdbVerification(context) { commitApks(context, files, user) }
+            else commitApks(context, files, user)
+        } finally {
+            files.firstOrNull()?.parentFile?.deleteRecursively()
+        }
+
+    private fun commitApks(context: Context, files: List<File>, user: UserHandle): Result {
+        val create = exec(context, "pm install-create -r --user ${user.id()}")
+        val session = Regex("""\[(\d+)]""").find(create.output)?.groupValues?.get(1)
+            ?: return Result(false, create.output.ifBlank { "install-create no devolvió sesión" })
+        for ((i, file) in files.withIndex()) {
+            val write = file.inputStream().use {
+                exec(context, "pm install-write -S ${file.length()} $session apk_$i -", stdin = it)
+            }
+            if (!write.ok) {
+                exec(context, "pm install-abandon $session")
+                return write
+            }
+        }
+        return exec(context, "pm install-commit $session")
+    }
+
+    /** Si el usuario quiere saltarse Play Protect al instalar APK; null = aún no lo ha decidido. */
+    fun skipVerification(context: Context): Boolean? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return if (prefs.contains(KEY_SKIP_VERIFICATION)) prefs.getBoolean(KEY_SKIP_VERIFICATION, false) else null
+    }
+
+    fun setSkipVerification(context: Context, skip: Boolean) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SKIP_VERIFICATION, skip).apply()
 
     /** Ajuste global que decide si Play Protect verifica lo que se instala por adb. */
     private const val VERIFY_ADB_INSTALLS = "verifier_verify_adb_installs"
@@ -161,8 +189,8 @@ object LocalAdb {
      * no contestar nunca, y `pm install-commit` se queda bloqueado esperando (medido en un
      * POCO F3: 35 MB → más de 5 minutos colgado, frente a 2 segundos sin verificar).
      *
-     * Solo afecta a las instalaciones hechas por adb y solo durante esta operación: es el APK
-     * que tú acabas de elegir, no una app descargada a tus espaldas.
+     * Solo afecta a las instalaciones hechas por adb y solo durante esta operación, y solo si el
+     * usuario lo ha elegido ([skipVerification]). El APK siempre lo ha elegido o confirmado él.
      */
     private fun <T> withoutAdbVerification(context: Context, block: () -> T): T {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

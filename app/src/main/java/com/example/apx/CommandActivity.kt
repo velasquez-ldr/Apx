@@ -14,6 +14,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
@@ -69,6 +70,10 @@ class CommandActivity : AppCompatActivity() {
         if (!packageManager.canRequestPackageInstalls()) return askUnknownSources(intent)
         when (intent.action) {
             ACTION_INSTALL_FILES -> {
+                // Esta actividad es pública (tiene que recibir órdenes del perfil personal), así
+                // que cualquier app del contenedor podría pedir instalar un APK suyo. Solo el
+                // gestor conoce el token, que vive en la memoria de este proceso.
+                if (intent.getStringExtra(EXTRA_TOKEN) != token) return reject(intent)
                 val uris = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_URIS, Uri::class.java)
                 if (uris.isNullOrEmpty()) return finish()
                 install(getString(R.string.apk_installing), uris.map { uri ->
@@ -80,11 +85,37 @@ class CommandActivity : AppCompatActivity() {
                 val apks = intent.getStringArrayExtra(Container.EXTRA_APKS)
                 Log.i(TAG, "install $pkg from ${apks?.size} apk(s)")
                 if (pkg == null || apks.isNullOrEmpty()) return finish()
+                val files = installedApks(pkg, apks) ?: return reject(intent)
                 val label = intent.getStringExtra(Container.EXTRA_LABEL) ?: pkg
-                install(getString(R.string.clone_preparing, label), apks.map { path -> { File(path).inputStream() } })
+                install(getString(R.string.clone_preparing, label), files.map { file -> { file.inputStream() } })
             }
             else -> finish()
         }
+    }
+
+    /**
+     * Las órdenes de «aislar» solo traen rutas de archivo, y cualquier app del contenedor podría
+     * enviar una igual apuntando a un APK suyo. Se aceptan solo si cada ruta, ya resuelta (sin
+     * `..` ni enlaces), está en /data/app —donde solo escribe el sistema—, el APK base es de
+     * verdad de [pkg] y el resto de piezas (*splits*) están en su misma carpeta, que es única
+     * de esa app. Así lo único que se puede instalar es una app que ya está en el teléfono, que
+     * es justo lo que envía el perfil personal.
+     *
+     * No se puede preguntar a Android por la ruta auténtica: desde el contenedor no se ven las
+     * apps instaladas solo en el perfil personal. Y de un *split* suelto Android no sabe leer
+     * el paquete, por eso se comprueban por su carpeta.
+     */
+    private fun installedApks(pkg: String, paths: Array<String>): List<File>? {
+        val files = paths.map { runCatching { File(it).canonicalFile }.getOrNull() ?: return null }
+        if (files.any { !it.path.startsWith(SYSTEM_APPS_DIR) }) return null
+        val base = files.firstOrNull { packageManager.getPackageArchiveInfo(it.path, 0)?.packageName == pkg }
+            ?: return null
+        return files.takeIf { all -> all.all { it.parentFile == base.parentFile } }
+    }
+
+    private fun reject(intent: Intent) {
+        Log.w(TAG, "orden rechazada: ${intent.action} ${intent.extras?.keySet()}")
+        fail(getString(R.string.install_rejected))
     }
 
     /** Lleva al usuario a conceder «Instalar apps desconocidas» y reanuda al volver. */
@@ -167,5 +198,10 @@ class CommandActivity : AppCompatActivity() {
         private const val TAG = "ApxCommand"
         const val ACTION_INSTALL_FILES = "com.example.apx.action.INSTALL_FILES"
         const val EXTRA_URIS = "com.example.apx.extra.URIS"
+        const val EXTRA_TOKEN = "com.example.apx.extra.TOKEN"
+        private const val SYSTEM_APPS_DIR = "/data/app/"
+
+        /** Secreto de este proceso: prueba que una orden de [ACTION_INSTALL_FILES] viene del gestor. */
+        val token: String by lazy { UUID.randomUUID().toString() }
     }
 }

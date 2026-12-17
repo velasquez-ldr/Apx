@@ -1,4 +1,4 @@
-package com.example.apx
+package io.github.velasquez_ldr.apx
 
 import android.view.View
 import android.widget.ImageView

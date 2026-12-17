@@ -1,4 +1,4 @@
-package com.example.apx
+package io.github.velasquez_ldr.apx
 
 import android.Manifest
 import android.content.Context
@@ -408,32 +408,41 @@ object LocalAdb {
                 src.copyTo(out)
                 out.flush()
             }
-            val raw = readAll(stream).trim()
-            val marker = raw.lastIndexOf(RC_MARKER)
-            val output = (if (marker < 0) raw else raw.substring(0, marker)).trim()
-            val code = if (marker < 0) null else raw.substring(marker + RC_MARKER.length).trim().toIntOrNull()
-            Log.i(TAG, "$command -> rc=$code $output")
-            val ok = when (code) {
-                0 -> true
-                // Sin marca no hubo shell (p. ej. `sh` ausente): se vuelve al texto de pm.
-                null -> output.startsWith("Success") || output.contains("installed for user")
-                else -> false
-            }
-            val detail = when {
-                output.isNotEmpty() -> output
-                code != null -> "pm terminó con código $code sin decir nada"
-                // Ni salida ni marca: adb aceptó el stream pero no respondió.
-                else -> "adb no respondió a «$command»"
-            }
-            Result(ok, detail)
+            val raw = readAll(stream)
+            parseExecOutput(command, raw).also { Log.i(TAG, "$command -> ${it.ok} ${it.output}") }
         }
     }.getOrElse {
         Log.e(TAG, "exec $command", it)
         Result(false, it.message.orEmpty())
     }
 
+    /**
+     * Interpreta lo que devolvió `sh -c '<command> 2>&1; echo __apx_rc=$?'`: el texto del
+     * comando y su código de salida. Sin la marca (no hubo shell) se juzga por el texto de pm.
+     * Sin dependencias de Android, para poder probarlo sin teléfono.
+     */
+    internal fun parseExecOutput(command: String, rawOutput: String): Result {
+        val raw = rawOutput.trim()
+        val marker = raw.lastIndexOf(RC_MARKER)
+        val output = (if (marker < 0) raw else raw.substring(0, marker)).trim()
+        val code = if (marker < 0) null else raw.substring(marker + RC_MARKER.length).trim().toIntOrNull()
+        val ok = when (code) {
+            0 -> true
+            // Sin marca no hubo shell (p. ej. `sh` ausente): se vuelve al texto de pm.
+            null -> output.startsWith("Success") || output.contains("installed for user")
+            else -> false
+        }
+        val detail = when {
+            output.isNotEmpty() -> output
+            code != null -> "pm terminó con código $code sin decir nada"
+            // Ni salida ni marca: adb aceptó el stream pero no respondió.
+            else -> "adb no respondió a «$command»"
+        }
+        return Result(ok, detail)
+    }
+
     /** Envuelve [text] en comillas simples para pasarlo como un solo argumento a `sh -c`. */
-    private fun quote(text: String) = "'" + text.replace("'", """'\''""") + "'"
+    internal fun quote(text: String) = "'" + text.replace("'", """'\''""") + "'"
 
     /**
      * Lee hasta que adb cierra el stream. libadb lanza IOException («Stream closed») al
@@ -461,8 +470,11 @@ object LocalAdb {
      * valor y sirve de respaldo; si discrepan, se avisa porque todos los comandos `pm`
      * dependen de este número.
      */
+    /** Número de usuario dentro del texto de un UserHandle («UserHandle{10}» → 10). */
+    internal fun userIdFrom(text: String): Int? = Regex("""\d+""").find(text)?.value?.toIntOrNull()
+
     private fun UserHandle.id(): String {
-        val parsed = Regex("""\d+""").find(toString())?.value?.toIntOrNull()
+        val parsed = userIdFrom(toString())
         val fallback = hashCode()
         if (parsed != null && parsed != fallback) {
             Log.w(TAG, "user id ambiguo: toString=$this -> $parsed, hashCode=$fallback")

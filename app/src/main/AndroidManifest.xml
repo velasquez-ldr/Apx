@@ -109,7 +109,7 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Apx.Translucent">
             <intent-filter>
-                <action android:name="com.example.apx.action.INSTALL" />
+                <action android:name="io.github.velasquez_ldr.apx.action.INSTALL" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="apx" />
             </intent-filter>

@@ -18,6 +18,31 @@ información personal**. Es como un espacio de trabajo, pero pensado para aislar
 - Sin apps adicionales (ni Shizuku).
 - Todo ocurre dentro del teléfono: nada sale a internet.
 
+<p align="center">
+  <img src="docs/capturas/inicio.png" width="240" alt="Pantalla principal de Apx con el contenedor activo">
+  <img src="docs/capturas/tutorial.png" width="240" alt="Tutorial guiado: círculo de luz sobre la pantalla de bienvenida">
+  <img src="docs/capturas/modo-rapido.png" width="240" alt="Tutorial guiado: explicación del modo rápido">
+</p>
+
+## Requisitos
+
+| | Versión mínima |
+|---|---|
+| **Apx** (contenedor, aislar apps, privacidad) | Android 9 |
+| **Modo rápido** (depuración inalámbrica) | Android 11 |
+| **Encendido automático** del modo rápido | Android 11 + wifi |
+
+- El teléfono debe permitir **perfiles de trabajo** (casi todos lo hacen) y no tener ya otro (Shelter, Island o uno de empresa).
+- **Xiaomi (HyperOS / MIUI):** para el encendido automático hay que activar una vez *Opciones de desarrollador → Depuración USB (ajustes de seguridad)*. Apx lo explica cuando hace falta, y después se puede volver a desactivar.
+
+## Descargar e instalar
+
+1. Descarga el APK de la última versión en **[Releases](https://github.com/velasquez-ldr/Apx/releases)**.
+2. Ábrelo en el teléfono y permite instalar apps de esa fuente si Android lo pide.
+3. Abre Apx: un tutorial guiado explica cada parte. Se puede repetir con el botón **(?)**.
+
+> Las versiones publicadas en *Releases* son las únicas oficiales. No instales Apx desde otros sitios: una copia modificada tendría el mismo control sobre tu teléfono que Apx (ver [Aviso de seguridad](#aviso-de-seguridad)).
+
 ## Funciones
 
 ### Contenedor
@@ -167,7 +192,7 @@ El teléfono de pruebas (POCO F3, Android 16) sacó a la luz varios bloqueos. Es
 ## Estructura del código
 
 ```
-app/src/main/java/com/example/apx/
+app/src/main/java/io/github/velasquez_ldr/apx/
 ├── Container.kt              Configuración del contenedor (perfil de trabajo) e intents de instalación
 ├── ApxAdminReceiver.kt       Recibe el fin del aprovisionamiento
 ├── ProvisioningActivities.kt Pasos del asistente de Android (modo y cumplimiento de políticas)
@@ -182,6 +207,7 @@ app/src/main/java/com/example/apx/
 ├── Siblings.kt               Vigila que ninguna app del contenedor instale a sus «hermanos»
 ├── PairingService.kt         Emparejamiento: notificación con el código + búsqueda mDNS del puerto
 ├── AppAdapter.kt             Listas de apps (cuadrícula, instalar, gestionar)
+├── Tour.kt                   Tutorial guiado (capa oscura con círculo de luz)
 └── Insets.kt                 Utilidades de interfaz (barras del sistema, estados vacíos)
 
 art/apx-icon.svg              Icono original en SVG
@@ -226,13 +252,29 @@ adb logcat -s ApxAdb ApxCommand ApxSiblings ApxContainer
 
 ## Firma y publicación
 
-⚠️ **El contenedor está ligado a la firma de Apx.** Si la firma o el nombre del paquete cambian,
-Android no deja actualizar la app sin borrar antes el contenedor.
+⚠️ **El contenedor está ligado a la firma y al paquete de Apx** (`io.github.velasquez_ldr.apx`).
+Si cualquiera de los dos cambia, Android no deja actualizar la app sin borrar antes el contenedor.
 
-Por eso, de momento, el *release* se firma con la misma clave que el *debug*. Antes de publicar en Play Store hay que:
-1. Cambiar el paquete `com.example.apx` por uno propio.
-2. Crear una clave de firma de release.
-3. Recrear el contenedor una vez, porque los dos cambios lo invalidan.
+- Desde la versión 1.1 el paquete es `io.github.velasquez_ldr.apx`. Quien tuviera la 1.0 (`com.example.apx`) debe eliminar el contenedor, desinstalarla e instalar la nueva: para Android son apps distintas.
+- Pendiente: firmar las versiones publicadas con una clave de release propia, en vez de la de *debug*.
+
+## Aviso de seguridad
+
+Apx es una herramienta potente. Antes de usarla, conviene saber qué hace:
+
+- **Administra el contenedor** (es su *propietario*): puede instalar, congelar y borrar apps dentro, y fijar sus permisos.
+- **El modo rápido le da permisos de adb sobre todo el teléfono** (los mismos que un ordenador conectado por USB). Los usa solo para los comandos que se describen aquí; todos quedan en el registro con la etiqueta `ApxAdb`.
+- **Puede encender y apagar la depuración inalámbrica** (si se le concede, ver *Encendido automático*). Solo la deja encendida mientras la usa.
+- **Puede desactivar Play Protect durante una instalación** por adb, solo si tú lo eliges, y lo restaura siempre al terminar.
+- **No envía nada a internet.** El único tráfico de red es local, entre Apx y el adb del propio teléfono.
+
+El contenedor **reduce** el riesgo de una app dudosa, pero **no lo elimina** (ver [Qué aísla el contenedor y qué no](#qué-aísla-el-contenedor-y-qué-no)). Se ofrece **sin ninguna garantía**, como indica la licencia: úsala bajo tu responsabilidad.
+
+## Licencia
+
+Apx es software libre bajo la [GNU General Public License v3.0](LICENSE): puedes usarlo, estudiarlo, modificarlo y compartirlo, siempre que las versiones modificadas se publiquen también con su código fuente y bajo la misma licencia.
+
+Usa [libadb-android](https://github.com/MuntashirAkon/libadb-android) (GPL-3.0-or-later o Apache-2.0), [Conscrypt](https://github.com/google/conscrypt) (Apache-2.0) y [Bouncy Castle](https://www.bouncycastle.org/licence.html) (licencia MIT).
 
 ## Ideas pendientes
 
@@ -245,12 +287,10 @@ Por eso, de momento, el *release* se firma con la misma clave que el *debug*. An
 - **Información del contenedor** en el gestor: nombre, fecha de creación y protecciones activas.
 
 ### Seguridad
-- **Modo cuarentena**: al instalar una app nueva en el contenedor, bloquear todos los permisos que pide y que el usuario desbloquee solo los necesarios.
-- Limitar **accesibilidad y teclados** a los del sistema e impedir que las apps del contenedor creen una **VPN**. Comprobar antes si el contenedor usa el teclado del perfil personal.
 - Quitar a cada app nueva el permiso de **mostrarse sobre otras apps** (por adb; la restricción general quizá no esté disponible para un perfil).
 - **Cortafuegos**: VPN local obligatoria para el contenedor que decida qué apps tienen internet, para probar apps sin conexión.
 - Botón **«Comprobar en VirusTotal»** en la confirmación de instalación (solo se envía la huella del APK).
-- **Tiempo máximo** para cada comando de adb, y comprobar que la conexión está viva de verdad.
+- **Tiempo máximo** también para cada comando de adb (la conexión ya lo tiene), y comprobar que la conexión está viva de verdad.
 
 ### Calidad
 - Pruebas: la lógica de leer la salida de `pm`, el número de usuario y los intents de APK se puede probar sin teléfono. Y una lista de pruebas manuales en el teléfono real.

@@ -1,4 +1,4 @@
-package com.example.apx
+package io.github.velasquez_ldr.apx
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -169,8 +169,8 @@ class PairingService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val RESULT_NOTIFICATION_ID = 2
         private const val KEY_CODE = "code"
-        private const val ACTION_REPLY = "com.example.apx.pairing.REPLY"
-        private const val ACTION_CANCEL = "com.example.apx.pairing.CANCEL"
+        private const val ACTION_REPLY = "io.github.velasquez_ldr.apx.pairing.REPLY"
+        private const val ACTION_CANCEL = "io.github.velasquez_ldr.apx.pairing.CANCEL"
         private const val TIMEOUT_MS = 5 * 60 * 1000L
 
         fun start(context: Context) {

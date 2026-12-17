@@ -1,4 +1,4 @@
-package com.example.apx
+package io.github.velasquez_ldr.apx
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -22,12 +22,12 @@ import android.util.Log
  *  - Contenedor: [ManagerActivity] y [CommandActivity] aplican las órdenes como propietario del perfil.
  */
 object Container {
-    const val ACTION_INSTALL = "com.example.apx.action.INSTALL"
+    const val ACTION_INSTALL = "io.github.velasquez_ldr.apx.action.INSTALL"
     private const val TAG = "ApxContainer"
     const val SCHEME = "apx"
-    const val EXTRA_PACKAGE = "com.example.apx.extra.PACKAGE"
-    const val EXTRA_LABEL = "com.example.apx.extra.LABEL"
-    const val EXTRA_APKS = "com.example.apx.extra.APKS"
+    const val EXTRA_PACKAGE = "io.github.velasquez_ldr.apx.extra.PACKAGE"
+    const val EXTRA_LABEL = "io.github.velasquez_ldr.apx.extra.LABEL"
+    const val EXTRA_APKS = "io.github.velasquez_ldr.apx.extra.APKS"
 
     /** Orden para instalar [app] en el contenedor: lleva las rutas de sus APK. */
     fun installIntent(app: ApplicationInfo, label: CharSequence): Intent =

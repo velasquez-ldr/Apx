@@ -1,4 +1,4 @@
-package com.example.apx
+package io.github.velasquez_ldr.apx
 
 import android.app.PendingIntent
 import android.content.Intent
@@ -257,9 +257,9 @@ class CommandActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "ApxCommand"
-        const val ACTION_INSTALL_FILES = "com.example.apx.action.INSTALL_FILES"
-        const val EXTRA_URIS = "com.example.apx.extra.URIS"
-        const val EXTRA_TOKEN = "com.example.apx.extra.TOKEN"
+        const val ACTION_INSTALL_FILES = "io.github.velasquez_ldr.apx.action.INSTALL_FILES"
+        const val EXTRA_URIS = "io.github.velasquez_ldr.apx.extra.URIS"
+        const val EXTRA_TOKEN = "io.github.velasquez_ldr.apx.extra.TOKEN"
         private const val SYSTEM_APPS_DIR = "/data/app/"
 
         /** Secreto de este proceso: prueba que una orden de [ACTION_INSTALL_FILES] viene del gestor. */

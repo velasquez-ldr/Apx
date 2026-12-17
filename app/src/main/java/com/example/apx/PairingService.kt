@@ -56,7 +56,11 @@ class PairingService : Service() {
             this, NOTIFICATION_ID, searchingNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
-        if (mdns == null) {
+        // Se reinicia siempre: si el sistema canceló la búsqueda anterior (p. ej. sin permiso
+        // de red local en Android 17), volver a pulsar «Emparejar» la arranca de nuevo.
+        mdns?.stop()
+        handler.removeCallbacksAndMessages(null)
+        run {
             mdns = AdbMdns(this, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { host, port ->
                 if (host != null && port > 0) handler.post {
                     pairingHost = host.hostAddress
@@ -79,7 +83,9 @@ class PairingService : Service() {
         notify(progressNotification())
         executor.execute {
             val ok = LocalAdb.pair(this, host, port, code.trim())
-            if (ok) LocalAdb.connect(this)
+            // Recién emparejado: se conecta y Apx se da permiso para encender sola la
+            // depuración inalámbrica a partir de ahora (ver LocalAdb.canAutoEnable).
+            if (ok && LocalAdb.connect(this)) LocalAdb.grantAutoWireless(this)
             handler.post {
                 if (ok) finish(getString(R.string.pairing_done))
                 else notify(codeNotification(getString(R.string.pairing_failed)))

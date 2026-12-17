@@ -1,9 +1,15 @@
 package com.example.apx
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.UserHandle
 import android.provider.Settings
 import android.util.Log
@@ -43,7 +49,11 @@ object LocalAdb {
     private const val KEY_SKIP_VERIFICATION = "skip_verification"
     private const val STAGING_DIR = "apks"
 
-    enum class State { NOT_PAIRED, NOT_CONNECTED, READY }
+    /**
+     * STANDBY: emparejado y con la depuración inalámbrica apagada, pero Apx puede encenderla
+     * sola en cuanto haga falta ([canAutoEnable]). Para el usuario es como READY.
+     */
+    enum class State { NOT_PAIRED, NOT_CONNECTED, STANDBY, READY }
 
     data class Result(val ok: Boolean, val output: String)
 
@@ -54,10 +64,16 @@ object LocalAdb {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_PAIRED, paired).apply()
 
     /** Estado actual; puede intentar conectar. Bloquea: llamar fuera del hilo principal. */
-    fun state(context: Context): State = when {
+    /**
+     * Estado actual; puede intentar conectar. Con [wake], enciende la depuración inalámbrica si
+     * hace falta y se puede (para hacer algo); sin él, solo mira (para enseñar el estado, sin
+     * encender nada por abrir la app). Bloquea: llamar fuera del hilo principal.
+     */
+    fun state(context: Context, wake: Boolean = true): State = when {
         !isPaired(context) -> State.NOT_PAIRED
-        connect(context) -> State.READY
+        connect(context, wake) -> State.READY
         !isPaired(context) -> State.NOT_PAIRED // el teléfono olvidó el emparejamiento
+        canAutoEnable(context) && onWifi(context) -> State.STANDBY
         else -> State.NOT_CONNECTED
     }
 
@@ -68,21 +84,145 @@ object LocalAdb {
         if (ok) setPaired(context, true)
     }
 
-    /** Conecta (si no lo está ya) buscando el puerto de la depuración inalámbrica. */
-    fun connect(context: Context): Boolean {
+    /**
+     * Conecta (si no lo está ya) buscando el puerto de la depuración inalámbrica.
+     *
+     * Buscar el puerto por mDNS tarda ~5 s en rendirse cuando no hay nada que encontrar, y la
+     * app lo comprueba a menudo (al abrirse, al aislar, al instalar). Si la depuración
+     * inalámbrica está apagada se responde al instante sin buscar. Sincronizado: lo llaman
+     * varios hilos y una sola conexión de adb no admite dos intentos a la vez.
+     */
+    @Synchronized
+    fun connect(context: Context, wake: Boolean = true): Boolean {
         val manager = manager(context)
         if (manager.isConnected) return true
+        // Apagada: si Apx puede encenderla ella misma (ver [turnOnWirelessDebugging]), lo hace
+        // y espera a que arranque; si no, no hay nada que buscar.
+        val autoOn = wake && wirelessDebuggingOff(context) && turnOnWirelessDebugging(context)
+        if (wirelessDebuggingOff(context) && !autoOn) return false
+        val app = context.applicationContext
+        // libadb puede quedarse esperando sin fin (visto tras cortarse a medias una conexión
+        // anterior). Se le da un plazo; si se pasa, esa conexión se tira y la siguiente empieza
+        // de cero, en vez de dejar la app en «Comprobando…» para siempre.
+        val attempt = connector.submit<Boolean> {
+            // Recién encendida, adb tarda un momento en anunciarse por la red: un intento más.
+            manager.autoConnect(app, 5_000) || autoOn && manager.autoConnect(app, 5_000)
+        }
         return try {
-            manager.autoConnect(context.applicationContext, 5_000)
-        } catch (e: AdbPairingRequiredException) {
-            Log.w(TAG, "pairing required", e)
-            setPaired(context, false)
+            attempt.get(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
+        } catch (e: java.util.concurrent.TimeoutException) {
+            Log.w(TAG, "connect: sin respuesta en $CONNECT_TIMEOUT_S s, se descarta la conexión")
+            attempt.cancel(true)
+            runCatching { manager.close() }
+            instance = null
             false
-        } catch (e: Exception) {
-            Log.w(TAG, "connect", e)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            when (val cause = e.cause) {
+                is AdbPairingRequiredException -> {
+                    Log.w(TAG, "pairing required", cause)
+                    setPaired(context, false)
+                }
+                else -> Log.w(TAG, "connect", cause)
+            }
             false
         }
     }
+
+    /** Hilos para los intentos de conexión, que se vigilan con un plazo (ver [connect]). */
+    private val connector = java.util.concurrent.Executors.newCachedThreadPool()
+
+    private const val CONNECT_TIMEOUT_S = 15L
+
+    // ---------- Encendido automático de la depuración inalámbrica ----------
+
+    /**
+     * true si Apx puede encender y apagar sola la depuración inalámbrica. Hace falta el permiso
+     * WRITE_SECURE_SETTINGS, que ninguna app puede pedir al usuario pero adb sí puede conceder:
+     * Apx se lo da con su propia conexión la primera vez que el modo rápido funciona
+     * ([grantAutoWireless]). Así solo hay que emparejar una vez; después, ni reiniciar ni
+     * cambiar de wifi obliga a volver a Ajustes.
+     */
+    fun canAutoEnable(context: Context) =
+        context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    /** Se concede WRITE_SECURE_SETTINGS por adb. Requiere el modo rápido conectado. Bloquea. */
+    fun grantAutoWireless(context: Context): Result =
+        if (canAutoEnable(context)) Result(true, "")
+        else exec(context, "pm grant ${context.packageName} ${Manifest.permission.WRITE_SECURE_SETTINGS}")
+
+    /** Android solo enciende la depuración inalámbrica con wifi (no con datos móviles). */
+    fun onWifi(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    /**
+     * Enciende la depuración inalámbrica, si se puede: emparejado, con el permiso y con wifi.
+     * Se recuerda que la encendió Apx para apagarla después ([releaseLater]): solo queda
+     * encendida mientras se usa, que es más seguro que dejarla siempre activa.
+     *
+     * La primera vez en cada red Android puede preguntar «¿Permitir la depuración inalámbrica
+     * en esta red?»: con «Permitir siempre en esta red» no vuelve a preguntar.
+     */
+    private fun turnOnWirelessDebugging(context: Context): Boolean {
+        if (!isPaired(context) || !canAutoEnable(context) || !onWifi(context)) return false
+        val ok = runCatching { Settings.Global.putInt(context.contentResolver, ADB_WIFI_ENABLED, 1) }
+            .onFailure { Log.w(TAG, "no se pudo encender la depuración inalámbrica", it) }
+            .getOrDefault(false)
+        if (ok) {
+            Log.i(TAG, "depuración inalámbrica encendida por Apx")
+            prefs(context).edit().putBoolean(KEY_AUTO_ON, true).apply()
+        }
+        return ok
+    }
+
+    /** Operaciones de adb en marcha: no se apaga nada mientras haya alguna. */
+    private val busy = java.util.concurrent.atomic.AtomicInteger()
+
+    private val releaser by lazy { Handler(HandlerThread("apx-adb-release").apply { start() }.looper) }
+
+    /**
+     * Apaga la depuración inalámbrica dentro de [IDLE_MS], si la encendió Apx y nadie la usa ya.
+     * La pantalla principal lo pide al quedar en segundo plano; volver a ella lo cancela
+     * ([cancelRelease]). Si en ese momento hay un comando en marcha, se espera a que acabe.
+     */
+    fun releaseLater(context: Context, delay: Long = IDLE_MS) {
+        val app = context.applicationContext
+        releaser.removeCallbacksAndMessages(null)
+        releaser.postDelayed({ release(app) }, delay)
+    }
+
+    fun cancelRelease() = releaser.removeCallbacksAndMessages(null)
+
+    private fun release(context: Context) {
+        if (!prefs(context).getBoolean(KEY_AUTO_ON, false)) return
+        if (busy.get() > 0) return releaseLater(context, 10_000)
+        synchronized(this) {
+            runCatching { instance?.disconnect() }
+            runCatching { Settings.Global.putInt(context.contentResolver, ADB_WIFI_ENABLED, 0) }
+                .onSuccess { Log.i(TAG, "depuración inalámbrica apagada por Apx") }
+                .onFailure { Log.w(TAG, "no se pudo apagar la depuración inalámbrica", it) }
+            prefs(context).edit().remove(KEY_AUTO_ON).apply()
+        }
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private const val KEY_AUTO_ON = "auto_wireless_on"
+
+    /** Tiempo sin usar Apx tras el que se apaga lo que Apx encendió. */
+    private const val IDLE_MS = 60_000L
+
+    /**
+     * true si la «Depuración inalámbrica» está apagada. Se lee del ajuste del sistema; si no se
+     * puede leer (algún fabricante lo oculta), se devuelve false y se busca como siempre.
+     */
+    private fun wirelessDebuggingOff(context: Context): Boolean = runCatching {
+        Settings.Global.getInt(context.contentResolver, ADB_WIFI_ENABLED) == 0
+    }.onFailure { Log.w(TAG, "no se puede leer $ADB_WIFI_ENABLED", it) }.getOrDefault(false)
+
+    private const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
 
     /** Abre las opciones de desarrollador resaltando «Depuración inalámbrica». */
     fun openWirelessDebugging(context: Context) {
@@ -115,6 +255,13 @@ object LocalAdb {
         context,
         "appops set --user ${user.id()} ${context.packageName} REQUEST_INSTALL_PACKAGES allow",
     )
+
+    /**
+     * Deja a Apx pausar y reanudar el contenedor. En Android 17 solo puede hacerlo el launcher
+     * o quien tenga MODIFY_QUIET_MODE, un permiso de «desarrollo» que adb puede conceder.
+     */
+    fun grantQuietMode(context: Context) =
+        exec(context, "pm grant ${context.packageName} android.permission.MODIFY_QUIET_MODE")
 
     /**
      * Copia los APK a la caché. `pm` necesita el tamaño exacto de cada archivo, y así además se
@@ -243,7 +390,16 @@ object LocalAdb {
      * resultado del texto. `sh -c` lee el guion de sus argumentos, no de stdin, así que el
      * APK sigue llegando intacto a `pm`.
      */
-    private fun exec(context: Context, command: String, stdin: InputStream? = null): Result = runCatching {
+    private fun exec(context: Context, command: String, stdin: InputStream? = null): Result {
+        busy.incrementAndGet()
+        try {
+            return execNow(context, command, stdin)
+        } finally {
+            busy.decrementAndGet()
+        }
+    }
+
+    private fun execNow(context: Context, command: String, stdin: InputStream?): Result = runCatching {
         check(connect(context)) { context.getString(R.string.fast_mode_unavailable) }
         val script = quote("$command 2>&1; echo $RC_MARKER$?")
         manager(context).openStream("exec:sh -c $script").use { stream ->

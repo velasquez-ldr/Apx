@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -36,6 +37,14 @@ class PrivacyActivity : AppCompatActivity() {
         addRule(rules, Privacy.Rule.BLOCK_CLIPBOARD, R.string.rule_clipboard, R.string.rule_clipboard_body)
         addRule(rules, Privacy.Rule.BLOCK_SHARING, R.string.rule_sharing, R.string.rule_sharing_body)
         addRule(rules, Privacy.Rule.BLOCK_SCREENSHOTS, R.string.rule_screenshots, R.string.rule_screenshots_body)
+        addRule(rules, Privacy.Rule.HIDE_NOTIFICATIONS, R.string.rule_notifications, R.string.rule_notifications_body)
+
+        val protection = findViewById<ViewGroup>(R.id.rules_protection)
+        addRule(protection, Privacy.Rule.QUARANTINE, R.string.rule_quarantine, R.string.rule_quarantine_body)
+        addRule(protection, Privacy.Rule.SYSTEM_ACCESSIBILITY_ONLY, R.string.rule_accessibility, R.string.rule_accessibility_body)
+        addRule(protection, Privacy.Rule.BLOCK_OVERLAYS, R.string.rule_overlays, R.string.rule_overlays_body)
+        addRule(protection, Privacy.Rule.SYSTEM_KEYBOARDS_ONLY, R.string.rule_keyboards, R.string.rule_keyboards_body)
+        addRule(protection, Privacy.Rule.BLOCK_VPN, R.string.rule_vpn, R.string.rule_vpn_body)
     }
 
     override fun onResume() {
@@ -53,7 +62,12 @@ class PrivacyActivity : AppCompatActivity() {
         toggle.isChecked = Privacy.isEnabled(this, rule)
         toggle.setOnCheckedChangeListener { _, checked ->
             Privacy.setEnabled(this, rule, checked)
-            toggle.isChecked = Privacy.isEnabled(this, rule)
+            val applied = Privacy.isEnabled(this, rule)
+            if (applied != checked) {
+                // Android rechazó la regla (algunas no las admite este teléfono o este tipo de perfil).
+                Toast.makeText(this, R.string.rule_unsupported, Toast.LENGTH_LONG).show()
+                toggle.isChecked = applied
+            }
         }
         row.setOnClickListener { toggle.toggle() }
         parent.addView(row)

@@ -33,9 +33,9 @@ object Siblings {
         val pm = context.packageManager
         val dpm = Container.dpm(context)
         val admin = Container.admin(context)
-        val approved = approved(context)
         val apps = pm.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES)
             .filter { it.flags and ApplicationInfo.FLAG_INSTALLED != 0 }
+        val approved = pruneApproved(context, apps.map { it.packageName }.toSet())
         val ordinary = apps.filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
             .map { it.packageName }
             .toSet() - context.packageName
@@ -60,6 +60,19 @@ object Siblings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().putStringSet(KEY_APPROVED, approved(context) + pkg).apply()
         runCatching { Container.dpm(context).setApplicationHidden(Container.admin(context), pkg, false) }
+    }
+
+    /**
+     * Olvida las aprobaciones de apps que ya no están. La confianza era para esa app concreta:
+     * otra que se instale después con el mismo nombre de paquete no debe heredarla.
+     */
+    private fun pruneApproved(context: Context, installed: Set<String>): Set<String> {
+        val approved = approved(context)
+        val kept = approved intersect installed
+        if (kept.size != approved.size) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(KEY_APPROVED, kept).apply()
+        }
+        return kept
     }
 
     private fun approved(context: Context): Set<String> =

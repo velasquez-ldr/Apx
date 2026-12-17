@@ -124,11 +124,16 @@
     <!-- Modo rápido (adb local integrado) -->
     <string name="fast_ready">⚡ Modo rápido activo</string>
     <string name="fast_off">Modo rápido desactivado · toca para activarlo</string>
+    <string name="auto_wireless_title">Encendido automático</string>
+    <string name="auto_wireless_xiaomi">Apx puede encender sola la depuración inalámbrica cuando la necesita, para que no tengas que volver a Ajustes tras reiniciar o cambiar de wifi.\n\nEn Xiaomi hace falta un paso más, una sola vez:\n\n1. Opciones de desarrollador → activa «Depuración USB (ajustes de seguridad)» (Xiaomi pide iniciar sesión con tu cuenta Mi).\n2. Vuelve a Apx con el modo rápido activo.\n3. Ya puedes desactivar esa opción: Apx conserva el permiso.</string>
+    <string name="fast_standby">⚡ Modo rápido listo · se activa solo</string>
+    <string name="fast_need_wifi">Apx enciende sola la depuración inalámbrica, pero Android solo lo permite con wifi. Conéctate a una red wifi y vuelve a intentarlo.</string>
+    <string name="fast_auto_failed">Apx encendió la depuración inalámbrica, pero no pudo conectarse.\n\nSi Android preguntó «¿Permitir la depuración inalámbrica en esta red?», elige «Permitir siempre en esta red» y vuelve a intentarlo. Si no preguntó nada, prueba a volver a emparejar.</string>
     <string name="fast_checking">Comprobando modo rápido…</string>
     <string name="fast_title">Modo rápido</string>
     <string name="fast_body_xiaomi">El instalador de este teléfono bloquea instalar apps dentro del contenedor. En modo rápido, Apx las instala directamente, en un segundo y sin ese bloqueo.</string>
     <string name="fast_body">En modo rápido, Apx instala las apps en el contenedor al instante, sin pantallas de confirmación.</string>
-    <string name="fast_steps">Se activa una sola vez, sin root y sin otras apps:\n\n1. Conéctate a una red wifi.\n2. Pulsa «Emparejar»: se abrirán las Opciones de desarrollador.\n3. Activa «Depuración inalámbrica» y entra en ella.\n4. Toca «Vincular dispositivo con un código de vinculación».\n5. Escribe el código de 6 dígitos en la notificación de Apx.\n\nTodo ocurre dentro de tu teléfono; nada sale a internet.</string>
+    <string name="fast_steps">Requiere Android 11 o superior. Se activa una sola vez, sin root y sin otras apps:\n\n0. Si no ves las Opciones de desarrollador: Ajustes → Información del teléfono → toca 7 veces «Número de compilación» (en Xiaomi: «Versión de HyperOS/MIUI»).\n1. Conéctate a una red wifi.\n2. Pulsa «Emparejar»: se abrirán las Opciones de desarrollador.\n3. Activa «Depuración inalámbrica» y entra en ella.\n4. Toca «Vincular dispositivo con un código de vinculación».\n5. Escribe el código de 6 dígitos en la notificación de Apx.\n\nTodo ocurre dentro de tu teléfono; nada sale a internet.</string>
     <string name="fast_reconnect">Apx ya está emparejado, pero la «Depuración inalámbrica» está apagada (se apaga al reiniciar o al cambiar de wifi). Actívala y vuelve a intentarlo.</string>
     <string name="fast_pair">Emparejar</string>
     <string name="fast_repair">Volver a emparejar</string>
@@ -168,7 +173,7 @@
     <string name="lock_now">Bloquear ya</string>
     <string name="privacy_section_sharing">CON TU PERFIL PERSONAL</string>
     <string name="privacy_section_apps">PERMISOS POR APP</string>
-    <string name="privacy_apps_hint">En «Gestionar», toca una app y elige «Permisos» para bloquearle la cámara, el micrófono, la ubicación, tus archivos y más.</string>
+    <string name="privacy_apps_hint">En «Gestionar», toca una app y elige «Permisos»: para cada permiso decides Preguntar, Permitido o Bloqueado (cámara, micrófono, ubicación, archivos, notificaciones y más).</string>
     <string name="rule_contacts">Ocultar contactos del contenedor</string>
     <string name="rule_contacts_body">Tu perfil personal no verá los contactos del contenedor, ni en búsquedas ni en llamadas entrantes.</string>
     <string name="rule_clipboard">Bloquear copiar y pegar</string>
@@ -178,7 +183,7 @@
     <string name="rule_screenshots">Bloquear capturas de pantalla</string>
     <string name="rule_screenshots_body">No se podrán hacer capturas ni grabar la pantalla de las apps aisladas.</string>
     <string name="action_permissions">Permisos</string>
-    <string name="permissions_title">Bloquear a %1$s</string>
+    <string name="permissions_title">Permisos de %1$s</string>
     <string name="permissions_none">Esta app no pide permisos sensibles.</string>
     <string name="permissions_note">Los permisos bloqueados quedan denegados y la app no puede volver a pedirlos.</string>
     <string name="perm_camera">Cámara</string>
@@ -192,4 +197,76 @@
     <string name="perm_nearby">Dispositivos cercanos</string>
     <string name="perm_sensors">Sensores y actividad física</string>
     <string name="save">Guardar</string>
+    <string name="local_network_needed">Apx necesita el permiso de «Red local» para encontrar la depuración inalámbrica de este teléfono</string>
+    <!-- Privacidad ampliada -->
+    <string name="perm_notifications">Notificaciones</string>
+    <string name="grant_ask">Preguntar</string>
+    <string name="grant_allowed">Permitido</string>
+    <string name="grant_blocked">Bloqueado</string>
+    <string name="done">Listo</string>
+    <string name="permissions_block_all">Bloquear todo</string>
+    <string name="permissions_allowed_note">Concedido. La app no puede quitárselo ni Android volverá a preguntar.</string>
+    <string name="permissions_ask_note">La app vuelve a pedirlo y tú decides.</string>
+    <string name="permissions_failed">Android no aceptó el cambio para esta app.</string>
+    <string name="permissions_sensor_note">Android no deja que Apx conceda cámara, micrófono, ubicación ni sensores en el contenedor: solo bloquearlos o dejar que la app te pregunte.</string>
+    <string name="privacy_section_protection">PROTECCIÓN DEL CONTENEDOR</string>
+    <string name="privacy_protection_hint">Cierra los trucos que usan las apps maliciosas para engañarte o espiar desde dentro del contenedor.</string>
+    <string name="rule_unsupported">Este teléfono no admite esta regla en el contenedor.</string>
+    <string name="rule_notifications">Ocultar notificaciones del contenedor</string>
+    <string name="rule_notifications_body">Las apps personales que leen notificaciones (relojes, automatizadores…) no verán las del contenedor. Tú las sigues viendo.</string>
+    <string name="rule_quarantine">Cuarentena para apps nuevas</string>
+    <string name="rule_quarantine_body">Cada app que instales en el contenedor empieza con todos sus permisos sensibles bloqueados. Desbloquea en Permisos solo lo que necesite. Las apps que ya tienes no cambian.</string>
+    <string name="rule_accessibility">Solo accesibilidad del sistema</string>
+    <string name="rule_accessibility_body">Ninguna app del contenedor podrá activarse como servicio de accesibilidad, el permiso con el que una app puede leer y tocar tu pantalla.</string>
+    <string name="rule_overlays">Bloquear ventanas sobre otras apps</string>
+    <string name="rule_overlays_body">Las apps del contenedor no podrán dibujar encima de otras apps, el truco de las pantallas falsas de inicio de sesión.</string>
+    <string name="rule_keyboards">Solo teclados del sistema</string>
+    <string name="rule_keyboards_body">En el contenedor solo se podrán usar los teclados del sistema; una app no podrá instalar un teclado que lea lo que escribes.</string>
+    <string name="rule_vpn">Bloquear VPN</string>
+    <string name="rule_vpn_body">Ninguna app del contenedor podrá crear una VPN para desviar o espiar el tráfico.</string>
+    <string name="quarantine_done">En cuarentena (permisos bloqueados): %1$s</string>
+    <string name="pause_blocked_title">Android no deja pausar desde Apx</string>
+    <string name="pause_blocked_body">En este teléfono solo el launcher puede pausar el contenedor. Usa el botón «Desactivar las apps de trabajo» de la pestaña Trabajo del cajón de apps, o el ajuste rápido «Apps de trabajo».\n\nCon el modo rápido activo, Apx se da el permiso que falta la próxima vez que pulses Pausar.</string>
+
+    <!-- Navegador del contenedor -->
+    <string name="browser_added">%1$s añadido al contenedor: las apps aisladas ya pueden abrir enlaces.</string>
+    <string name="browser_offer_title">Navegador para el contenedor</string>
+    <string name="browser_offer_body_default">El contenedor no tiene navegador, así que sus apps no pueden abrir enlaces.\n\n¿Añadir %1$s, tu navegador predeterminado? Será una copia independiente: sin tu historial, contraseñas ni sesiones.</string>
+    <string name="browser_offer_body">El contenedor no tiene navegador, así que sus apps no pueden abrir enlaces.\n\n¿Añadir %1$s? Será una copia independiente: sin tu historial, contraseñas ni sesiones.</string>
+    <string name="browser_offer_yes">Añadir</string>
+    <string name="browser_offer_no">Ahora no</string>
+
+    <!-- Tutorial guiado (Tour.kt) -->
+    <string name="tour_help">Cómo funciona</string>
+    <string name="tour_help_body">Toca este botón cuando quieras para volver a ver esta explicación.</string>
+    <string name="tour_counter">Paso %1$d de %2$d</string>
+    <string name="tour_next">Siguiente</string>
+    <string name="tour_done">Entendido</string>
+    <string name="tour_skip">Omitir</string>
+
+    <string name="tour_welcome_title">Así funciona Apx</string>
+    <string name="tour_welcome_body">Apx crea un contenedor: un espacio aparte dentro de tu teléfono (Android lo llama «perfil de trabajo»). Las apps que pongas ahí tienen sus propios datos, archivos y cuentas, y no pueden ver tus fotos, contactos ni el resto de tus apps.</string>
+    <string name="tour_create_title">1. Crea el contenedor</string>
+    <string name="tour_create_body">Pulsa aquí y sigue el asistente de Android (acepta todo). En unos segundos el contenedor estará listo. Solo puede haber uno por teléfono.</string>
+    <string name="tour_next_fast_title">2. Después: el modo rápido</string>
+    <string name="tour_next_fast_body">Con el contenedor creado, conviene activar el modo rápido para instalar apps al instante. Usa la «Depuración inalámbrica», que solo existe desde Android 11.\n\n%1$s</string>
+
+    <string name="tour_manage_title">Gestionar el contenedor</string>
+    <string name="tour_manage_body">Abre el gestor de dentro del contenedor: Play Store aislada, reglas de privacidad, permisos por app, congelar apps y eliminar el contenedor.</string>
+    <string name="tour_pause_title">Pausar</string>
+    <string name="tour_pause_body">Detiene todas las apps del contenedor a la vez: dejan de ejecutarse y de enviar notificaciones. Vuelve a pulsar para reanudarlas.</string>
+    <string name="tour_install_tab_title">Aislar una app tuya</string>
+    <string name="tour_install_tab_body">Aquí están las apps de tu perfil personal. Toca una y se crea una copia independiente dentro del contenedor, sin datos compartidos con la original.</string>
+    <string name="tour_isolated_tab_title">Tus apps aisladas</string>
+    <string name="tour_isolated_tab_body">Las apps que ya están en el contenedor. Tócalas para abrirlas y mantén pulsada una para quitarla. También aparecen en el cajón de apps con el icono de maletín 💼.</string>
+    <string name="tour_apk_title">Instalar un APK</string>
+    <string name="tour_apk_body">Instala un archivo APK directamente en el contenedor, desde tus Descargas. También puedes abrir un APK desde tu gestor de archivos y elegir «Abrir con → Apx». Necesita el modo rápido.</string>
+    <string name="tour_fast_title">Modo rápido ⚡</string>
+    <string name="tour_fast_body">Apx se conecta a la «Depuración inalámbrica» de tu propio teléfono para instalar apps al instante y sin pantallas de confirmación. Sin root y sin otras apps; nada sale a internet.\n\n%1$s</string>
+    <string name="tour_fast_steps_title">Cómo activar el modo rápido</string>
+    <string name="tour_fast_steps_body">Solo hay que emparejar una vez:\n\n1. Activa las Opciones de desarrollador: Ajustes → Información del teléfono → toca 7 veces «Número de compilación» (en Xiaomi: «Versión de HyperOS/MIUI»).\n2. Conéctate a una red wifi.\n3. Toca «Modo rápido desactivado» → «Emparejar».\n4. Activa «Depuración inalámbrica» y entra en ella.\n5. Toca «Vincular dispositivo con un código de vinculación».\n6. Escribe el código de 6 dígitos en la notificación de Apx, sin salir de Ajustes.\n\nDespués no tienes que volver a Ajustes: Apx enciende la depuración inalámbrica sola cuando la necesita (con wifi) y la apaga al terminar. La primera vez en cada red, Android puede preguntar si permitirla: elige «Permitir siempre en esta red».</string>
+    <string name="tour_fast_steps_old">Tu teléfono tiene Android %1$s y no tiene «Depuración inalámbrica», así que el modo rápido no está disponible. Puedes aislar apps igualmente con el método normal (con pantallas de confirmación). Instalar APKs directamente necesita Android 11 o superior.</string>
+    <string name="android_version_ok">✅ Tu teléfono tiene Android %1$s: es compatible.</string>
+    <string name="android_version_old">⚠️ Tu teléfono tiene Android %1$s. El modo rápido necesita Android 11 o superior; sin él puedes aislar apps con el método normal, pero no instalar APKs directamente.</string>
+    <string name="fast_needs_android11">El modo rápido usa la «Depuración inalámbrica», que solo existe desde Android 11. Tu teléfono tiene Android %1$s.\n\nPuedes seguir aislando apps con el método normal; instalar archivos APK directamente necesita Android 11 o superior.</string>
 </resources>

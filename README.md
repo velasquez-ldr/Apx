@@ -25,6 +25,7 @@ información personal**. Es como un espacio de trabajo, pero pensado para aislar
 - **Aislar** cualquier app que ya tengas instalada: se crea una copia independiente, sin datos compartidos con la original.
 - **Instalar APK** directamente en el contenedor, desde tu almacenamiento personal (Descargas, Fotos…). Varios archivos se instalan como una sola app (base + *splits*).
 - **Instalar desde el gestor de archivos**: toca un APK y elige *Abrir con → Apx* o *Compartir → Apx*. Antes de instalar, Apx enseña el nombre, el icono, el paquete y la versión **leídos del propio APK** (no del nombre del archivo, que se puede falsificar) y pide confirmación.
+- **Navegador incluido**: al crear el contenedor, Apx añade tu navegador predeterminado (o Chrome, o Brave) para que las apps aisladas puedan abrir enlaces. Es una copia independiente, sin tu historial, contraseñas ni sesiones. Con el modo rápido se añade solo; sin él, Apx pregunta.
 - **Play Store dentro del contenedor**, para descargar apps que nunca tocan tu perfil personal.
 - **Abrir** las apps aisladas desde Apx o desde el launcher (llevan el icono de maletín 💼).
 - **Quitar** una app del contenedor (mantener pulsada en «Aisladas»); la de tu perfil personal no se toca.
@@ -38,7 +39,13 @@ Reglas que Apx aplica como administrador del contenedor; las apps aisladas no pu
 | Regla | Qué hace |
 |---|---|
 | **Bloqueo propio** | PIN, patrón o huella solo para el contenedor, distinto del del teléfono. Botón «Bloquear ya». |
-| **Permisos por app** | Bloquear cámara, micrófono, ubicación, contactos, archivos, teléfono, SMS, calendario, dispositivos cercanos y sensores. Quedan denegados y la app no puede volver a pedirlos. |
+| **Permisos por app** | Para cada grupo (notificaciones, cámara, micrófono, ubicación, contactos, archivos, teléfono, SMS, calendario, dispositivos cercanos y sensores): **Preguntar**, **Permitido** o **Bloqueado**, y «Bloquear todo». Bloqueado = denegado sin poder volver a pedirlo. Android no deja a Apx *conceder* cámara, micrófono, ubicación ni sensores. |
+| **Ocultar notificaciones** | Las apps personales que leen notificaciones (relojes, automatizadores) no ven las del contenedor. |
+| **Cuarentena** | Cada app nueva del contenedor empieza con todos sus permisos sensibles bloqueados (menos notificaciones); se desbloquea solo lo necesario. Se aplica al abrir el gestor. |
+| **Solo accesibilidad del sistema** | Ninguna app del contenedor puede ser servicio de accesibilidad (leer y tocar la pantalla). |
+| **Bloquear ventanas encima** | Sin superposiciones: el truco de las pantallas falsas de inicio de sesión. |
+| **Solo teclados del sistema** | Una app no puede meter un teclado que lea lo que escribes. |
+| **Bloquear VPN** | Ninguna app del contenedor puede crear una VPN para desviar el tráfico. |
 | **Ocultar contactos** | Tu perfil personal no ve los contactos del contenedor (ni en búsquedas ni en llamadas). |
 | **Bloquear copiar y pegar** | Lo copiado en una app aislada no se puede pegar en tu perfil personal. |
 | **Bloquear compartir** | Tus apps personales no pueden enviar archivos ni enlaces al contenedor. |
@@ -51,7 +58,7 @@ confirmación**. Es lo mismo que hace Shizuku, pero integrado en Apx.
 
 - Se empareja **una sola vez**, con el código de 6 dígitos de los ajustes, que se escribe en una notificación de Apx sin salir de los ajustes.
 - La depuración inalámbrica **solo hace falta al instalar o quitar apps**. Las apps aisladas funcionan siempre, con o sin ella.
-- Tras reiniciar o cambiar de wifi, Android apaga la depuración inalámbrica: basta con volver a activarla (no hay que emparejar de nuevo).
+- **Encendido automático**: tras el primer emparejamiento, Apx se concede (por adb) el permiso de ajustes seguros y desde entonces **enciende sola la depuración inalámbrica** cuando la necesita y la **apaga** un minuto después de dejar de usar Apx. No hay que volver a Ajustes al reiniciar o cambiar de wifi. Requisitos: estar en una wifi (Android no la enciende con datos móviles) y, la primera vez en cada red, elegir «Permitir siempre en esta red» si Android pregunta.
 - **Revisión de Play Protect: la decides tú.** Play Protect revisa cada APK instalado por adb y, con archivos grandes, puede tardar minutos o quedarse colgado (medido: 35 MB → más de 5 minutos, frente a 2 segundos sin revisión). La primera vez, Apx pregunta si quieres saltarte esa revisión. Si dices que sí, la apaga solo durante la instalación y la restaura siempre, incluso si la app se cierra a medias. Se cambia tocando «Modo rápido activo». Para APKs de origen desconocido conviene **mantenerla**.
 - Con el modo rápido, Apx se concede sola, dentro del contenedor, el permiso «Instalar apps desconocidas» que necesita el gestor de dentro.
 

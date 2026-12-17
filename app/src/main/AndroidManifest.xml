@@ -17,6 +17,20 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Android 17+: buscar por mDNS el puerto de la depuración inalámbrica es «red local».
+         Sin este permiso, NsdManager no entrega los servicios a la app (pone un selector del
+         sistema en medio) y el emparejamiento y la conexión del modo rápido no encuentran nada. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Pausar/reanudar el contenedor. Android 17 solo deja hacerlo al launcher o a quien tenga
+         este permiso, que es de tipo «desarrollo»: lo concede el modo rápido por adb. -->
+    <uses-permission
+        android:name="android.permission.MODIFY_QUIET_MODE"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Encender y apagar sola la depuración inalámbrica (ver LocalAdb.canAutoEnable). Ninguna
+         app puede pedirlo al usuario: lo concede el modo rápido por adb tras emparejar. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -56,7 +70,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
             <intent-filter>
@@ -89,6 +102,7 @@
              Solo se activa dentro del contenedor. -->
         <activity
             android:name=".CommandActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:enabled="false"
             android:excludeFromRecents="true"
             android:exported="true"

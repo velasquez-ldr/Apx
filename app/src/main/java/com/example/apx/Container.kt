@@ -49,6 +49,8 @@ object Container {
      * del sistema para que no aparezca el selector de apps del perfil personal.
      */
     fun sendInstallIntent(context: Context, app: ApplicationInfo, label: CharSequence): Intent? {
+        // Antes de Android 11 no se puede saber cuál es el reenviador: se usa la orden normal.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
         val intent = Intent(Intent.ACTION_SEND)
             .setType(MIME_INSTALL)
             .putExtra(Intent.EXTRA_TEXT, app.packageName)
@@ -114,14 +116,11 @@ object Container {
                 .onFailure { Log.w(TAG, "clearUserRestriction($restriction)", it) }
         }
 
-        // Algunos instaladores (p. ej. el de Xiaomi) aún miran el ajuste antiguo «Orígenes desconocidos».
-        runCatching {
-            @Suppress("DEPRECATION")
-            dpm.setSecureSetting(admin, android.provider.Settings.Secure.INSTALL_NON_MARKET_APPS, "1")
-        }.onSuccess { Log.i(TAG, "install_non_market_apps=1") }
-            .onFailure { Log.w(TAG, "setSecureSetting(install_non_market_apps)", it) }
-
-        allowSideloading(context, false)
+        // Si una instalación anterior se quedó a medias con la puerta abierta (proceso muerto),
+        // se cierra aquí. Pero no si hay una en marcha ahora mismo en este proceso: abrir el
+        // gestor durante una instalación la haría fallar.
+        if (!sideloadingOpen) allowSideloading(context, false)
+        enableFilePicker(context)
 
         dpm.setProfileName(admin, context.getString(R.string.container_name))
         dpm.setProfileEnabled(admin)
@@ -142,11 +141,46 @@ object Container {
     fun allowSideloading(context: Context, allowed: Boolean) {
         val dpm = dpm(context)
         val admin = admin(context)
+        sideloadingOpen = allowed
         runCatching {
             if (allowed) dpm.clearUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
             else dpm.addUserRestriction(admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         }.onFailure { Log.w(TAG, "allowSideloading($allowed)", it) }
     }
+
+    /**
+     * Activa dentro del contenedor el selector de archivos del sistema (DocumentsUI).
+     *
+     * Android no siempre lo copia al crear el perfil (en HyperOS no lo hace). Sin él, «Instalar
+     * APK» del gestor no tiene quién abra el selector: Android reenvía la petición al perfil
+     * personal («Estás usando esta aplicación fuera del perfil de trabajo») y ese selector no
+     * puede ver el almacenamiento del contenedor. Se busca quién abre documentos en el perfil
+     * personal y se activa esa app del sistema; no se instala nada nuevo. Es idempotente.
+     */
+    private fun enableFilePicker(context: Context) {
+        val dpm = dpm(context)
+        val admin = admin(context)
+        val pickers = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        runCatching { dpm.enableSystemApp(admin, pickers) }
+            .onSuccess { Log.i(TAG, "selector de archivos activado: $it app(s)") }
+            .onFailure { Log.w(TAG, "enableSystemApp(OPEN_DOCUMENT)", it) }
+        for (pkg in FILE_PICKERS) {
+            runCatching { dpm.enableSystemApp(admin, pkg) }
+        }
+    }
+
+    /**
+     * true mientras Apx tiene abierta la instalación en este proceso (una instalación en curso,
+     * o el usuario concediendo «Instalar apps desconocidas»). Si el proceso muere, vuelve a
+     * false y [setup] cierra lo que quedara abierto.
+     */
+    @Volatile
+    private var sideloadingOpen = false
+
+    /** DocumentsUI de AOSP y de Google; el que no exista en el teléfono se ignora. */
+    private val FILE_PICKERS = listOf("com.google.android.documentsui", "com.android.documentsui")
 
     private fun setComponentEnabled(context: Context, cls: Class<*>, enabled: Boolean) {
         context.packageManager.setComponentEnabledSetting(

@@ -116,6 +116,7 @@ class ManagerActivity : AppCompatActivity() {
     private fun refresh() {
         executor.execute {
             val caught = Siblings.freezeNew(this)
+            val quarantined = Privacy.quarantineNew(this, Privacy.installedApps(this))
             val installed = containerApps()
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
@@ -123,6 +124,13 @@ class ManagerActivity : AppCompatActivity() {
                 apps = installed
                 render()
                 showCaught(caught)
+                if (quarantined.isNotEmpty()) {
+                    val names = quarantined.joinToString { pkg ->
+                        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)) }
+                            .getOrDefault(pkg)
+                    }
+                    Toast.makeText(this, getString(R.string.quarantine_done, names), Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -205,7 +213,7 @@ class ManagerActivity : AppCompatActivity() {
         sheet.show()
     }
 
-    /** Lista de grupos de permisos: marcado = bloqueado para esta app. */
+    /** Lista de grupos de permisos de la app con su estado; tocar uno permite cambiarlo. */
     private fun showPermissions(item: AppItem) {
         val groups = Privacy.permissionState(this, item.packageName)
         val builder = MaterialAlertDialogBuilder(this)
@@ -215,19 +223,50 @@ class ManagerActivity : AppCompatActivity() {
             builder.setMessage(R.string.permissions_none).setPositiveButton(android.R.string.ok, null).show()
             return
         }
-        val checked = groups.map { it.second }.toBooleanArray()
+        val rows = groups.map { (group, grant) -> "${getString(group.label)} · ${getString(grantLabel(grant))}" }
         builder
-            .setMultiChoiceItems(groups.map { getString(it.first.label) }.toTypedArray(), checked) { _, i, on ->
-                checked[i] = on
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ ->
-                groups.forEachIndexed { i, (group, wasBlocked) ->
-                    if (checked[i] != wasBlocked) Privacy.setBlocked(this, item.packageName, group, checked[i])
-                }
+            .setItems(rows.toTypedArray()) { _, i -> choosePermission(item, groups[i].first, groups[i].second) }
+            .setPositiveButton(R.string.done, null)
+            .setNeutralButton(R.string.permissions_block_all) { _, _ ->
+                groups.forEach { (group, _) -> Privacy.setGrant(this, item.packageName, group, Privacy.Grant.BLOCKED) }
                 Toast.makeText(this, R.string.permissions_note, Toast.LENGTH_SHORT).show()
+                showPermissions(item)
             }
             .show()
+    }
+
+    /** Elige Preguntar / Permitir / Bloquear para un grupo. Permitir no existe para cámara, micro, ubicación ni sensores. */
+    private fun choosePermission(item: AppItem, group: Privacy.PermissionGroup, current: Privacy.Grant) {
+        val options = Privacy.Grant.entries.filter { !(it == Privacy.Grant.ALLOWED && group.sensor) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(group.label))
+            .setSingleChoiceItems(
+                options.map { getString(grantLabel(it)) }.toTypedArray(),
+                options.indexOf(current),
+            ) { dialog, i ->
+                dialog.dismiss()
+                val ok = Privacy.setGrant(this, item.packageName, group, options[i])
+                Toast.makeText(
+                    this,
+                    if (!ok) R.string.permissions_failed
+                    else when (options[i]) {
+                        Privacy.Grant.BLOCKED -> R.string.permissions_note
+                        Privacy.Grant.ALLOWED -> R.string.permissions_allowed_note
+                        Privacy.Grant.ASK -> R.string.permissions_ask_note
+                    },
+                    Toast.LENGTH_SHORT,
+                ).show()
+                showPermissions(item)
+            }
+            .setNegativeButton(R.string.cancel) { _, _ -> showPermissions(item) }
+            .apply { if (group.sensor) setMessage(R.string.permissions_sensor_note) }
+            .show()
+    }
+
+    private fun grantLabel(grant: Privacy.Grant) = when (grant) {
+        Privacy.Grant.ASK -> R.string.grant_ask
+        Privacy.Grant.ALLOWED -> R.string.grant_allowed
+        Privacy.Grant.BLOCKED -> R.string.grant_blocked
     }
 
     /**

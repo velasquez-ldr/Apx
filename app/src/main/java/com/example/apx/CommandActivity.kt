@@ -29,8 +29,11 @@ class CommandActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var progress: AlertDialog? = null
 
-    /** Orden a la espera de que el usuario conceda «Instalar apps desconocidas». */
-    private var pendingInstall: Intent? = null
+    /**
+     * Instalación ya validada (y confirmada) a la espera de que el usuario conceda «Instalar
+     * apps desconocidas». Vive en memoria: una orden de fuera no puede hacerse pasar por ella.
+     */
+    private var pendingInstall: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,14 +50,19 @@ class CommandActivity : AppCompatActivity() {
         super.onResume()
         // Se vuelve de los ajustes de «Instalar apps desconocidas»: se retoma donde se dejó.
         val retry = pendingInstall ?: return
+        // Se abrió solo para que el usuario pudiera tocar el interruptor; se cierra al volver,
+        // se haya concedido o no. Si se concedió, startInstall lo abre otra vez justo al instalar.
+        Container.allowSideloading(this, false)
         if (!packageManager.canRequestPackageInstalls()) return
         pendingInstall = null
-        handle(retry)
+        retry()
     }
 
     override fun onDestroy() {
-        // Pase lo que pase con la instalación, el contenedor vuelve a quedar cerrado.
-        Container.allowSideloading(this, false)
+        // Pase lo que pase con la instalación, el contenedor vuelve a quedar cerrado. Salvo si
+        // solo se está recreando la pantalla (p. ej. al girarla): la sesión de PackageInstaller
+        // sigue en marcha y cerrarlo ahora la haría fallar.
+        if (!isChangingConfigurations) Container.allowSideloading(this, false)
         InstallStatusReceiver.listener = null
         progress?.dismiss()
         executor.shutdown()
@@ -72,7 +80,7 @@ class CommandActivity : AppCompatActivity() {
                 if (intent.getStringExtra(EXTRA_TOKEN) != token) return reject(intent)
                 val uris = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_URIS, Uri::class.java)
                 if (uris.isNullOrEmpty()) return finish()
-                startInstall(intent, getString(R.string.apk_installing), uris.map { uri ->
+                startInstall(getString(R.string.apk_installing), uris.map { uri ->
                     { contentResolver.openInputStream(uri) ?: error(getString(R.string.apk_unreadable)) }
                 })
             }
@@ -83,10 +91,39 @@ class CommandActivity : AppCompatActivity() {
                 if (pkg == null || apks.isNullOrEmpty()) return finish()
                 val files = installedApks(pkg, apks) ?: return reject(intent)
                 val label = intent.getStringExtra(Container.EXTRA_LABEL) ?: pkg
-                startInstall(intent, getString(R.string.clone_preparing, label), files.map { file -> { file.inputStream() } })
+                val install = {
+                    startInstall(getString(R.string.clone_preparing, label), files.map { file -> { file.inputStream() } })
+                }
+                // Enviada por Apx (y ya confirmada en el perfil personal): adelante. Si no se puede
+                // saber quién la envió, podría ser otra app del contenedor: se pregunta.
+                if (callingPackage == packageName) install() else confirmClone(intent, files, install)
             }
             else -> finish()
         }
+    }
+
+    /**
+     * Pide confirmación de una orden de «aislar» cuyo remitente no se puede comprobar. Nombre,
+     * paquete y versión salen del propio APK, no de la orden, que podría mentir.
+     */
+    private fun confirmClone(intent: Intent, files: List<File>, install: () -> Unit) {
+        val apk = files.firstNotNullOfOrNull { file ->
+            packageManager.getPackageArchiveInfo(file.path, 0)?.also { info ->
+                // Sin esto el sistema no sabe de dónde sacar el nombre y el icono.
+                info.applicationInfo?.sourceDir = file.path
+                info.applicationInfo?.publicSourceDir = file.path
+            }
+        } ?: return reject(intent)
+        val app = apk.applicationInfo
+        val label = app?.loadLabel(packageManager) ?: apk.packageName
+        MaterialAlertDialogBuilder(this)
+            .apply { app?.let { setIcon(it.loadIcon(packageManager)) } }
+            .setTitle(getString(R.string.incoming_title, label))
+            .setMessage(getString(R.string.incoming_body, apk.packageName, apk.versionName ?: "?"))
+            .setCancelable(false)
+            .setNegativeButton(R.string.cancel) { _, _ -> finish() }
+            .setPositiveButton(R.string.incoming_install) { _, _ -> install() }
+            .show()
     }
 
     /**
@@ -110,16 +147,20 @@ class CommandActivity : AppCompatActivity() {
     }
 
     /** Instala una orden ya validada. */
-    private fun startInstall(intent: Intent, message: String, sources: List<() -> java.io.InputStream>) {
-        // El contenedor no deja instalar APKs a nadie (ver Container.allowSideloading): se abre
-        // solo para esta instalación, ya validada, y se cierra al acabar o al cerrarse esta pantalla.
-        Container.allowSideloading(this, true)
+    private fun startInstall(message: String, sources: List<() -> java.io.InputStream>) {
         // Android exige permiso por app para instalar APKs y el propietario del perfil no puede
         // concedérselo a sí mismo. Sin él, PackageInstaller responde «tu administrador no
         // permite instalar apps de fuentes desconocidas», que suena a política del contenedor
         // y en realidad es este permiso. El modo rápido lo concede solo por adb; si no está
         // disponible, se pide aquí.
-        if (!packageManager.canRequestPackageInstalls()) return askUnknownSources(intent)
+        if (!packageManager.canRequestPackageInstalls()) {
+            return askUnknownSources { startInstall(message, sources) }
+        }
+        // El contenedor no deja instalar APKs a nadie (ver Container.allowSideloading): se abre
+        // solo para esta instalación, ya validada, y se cierra al acabar o al cerrarse esta
+        // pantalla. Se abre justo ahora, y no antes de pedir el permiso: mientras el usuario
+        // está en Ajustes, cualquier otra app del contenedor podría aprovechar el hueco.
+        Container.allowSideloading(this, true)
         install(message, sources)
     }
 
@@ -129,8 +170,8 @@ class CommandActivity : AppCompatActivity() {
     }
 
     /** Lleva al usuario a conceder «Instalar apps desconocidas» y reanuda al volver. */
-    private fun askUnknownSources(intent: Intent) {
-        pendingInstall = intent
+    private fun askUnknownSources(retry: () -> Unit) {
+        pendingInstall = retry
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.unknown_sources_title)
             .setMessage(R.string.unknown_sources_body)
@@ -141,7 +182,12 @@ class CommandActivity : AppCompatActivity() {
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     "package:$packageName".toUri(),
                 )
+                // Con la restricción «fuentes desconocidas» puesta, Android muestra el interruptor
+                // bloqueado «por el administrador» y el usuario no puede concederle el permiso a
+                // Apx. Se abre solo mientras está en esa pantalla (onResume la vuelve a cerrar).
+                Container.allowSideloading(this, true)
                 runCatching { startActivity(settings) }.onFailure {
+                    Container.allowSideloading(this, false)
                     Log.w(TAG, "no hay ajustes de fuentes desconocidas", it)
                     pendingInstall = null
                     fail(getString(R.string.unknown_sources_title))

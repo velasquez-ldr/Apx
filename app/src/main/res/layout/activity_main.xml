@@ -22,6 +22,7 @@
             android:padding="24dp">
 
             <FrameLayout
+                android:id="@+id/setup_hero"
                 android:layout_width="200dp"
                 android:layout_height="200dp"
                 android:layout_marginTop="8dp"
@@ -463,4 +464,17 @@
             android:text="@string/install_apk_fab"
             app:icon="@drawable/ic_download" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- «Cómo funciona»: vuelve a mostrar el tutorial guiado de la pantalla actual. -->
+    <ImageButton
+        android:id="@+id/help_button"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="8dp"
+        android:background="@drawable/bg_ripple_rounded"
+        android:contentDescription="@string/tour_help"
+        android:src="@drawable/ic_help"
+        android:tooltipText="@string/tour_help"
+        android:visibility="gone" />
 </FrameLayout>
